@@ -35,6 +35,7 @@ import { PaperHeaderBlock as PaperHeaderBlockExt } from "./extensions/header-nod
 import { QuestionHoverMenu } from "./question-hover-menu";
 import { FigureDialog } from "./dialogs/figure-dialog";
 import { ImageQuestionDialog } from "./dialogs/image-question-dialog";
+import { ImportPaperDialog } from "./dialogs/import-paper-dialog";
 import { toast } from "sonner";
 import { getLastPageInsertPos, insertImageQuestion } from "./insert-image-question";
 import { SwapQuestionDialog } from "./dialogs/swap-question-dialog";
@@ -74,7 +75,7 @@ import { loadDocument, useGlobalUndoRedo } from "./history";
 
 import { isEnglishSubject } from "@/lib/subject";
 import { useEditorStore } from "@/features/editor/editor-store";
-import { useEffect, useState, useMemo, useRef, memo } from "react";
+import { useCallback, useEffect, useState, useMemo, useRef, memo } from "react";
 import debounce from "lodash.debounce";
 import {
   getLatestLiveDocumentForUser,
@@ -998,6 +999,7 @@ export const TiptapEditor = ({
   // NodeView — see features/editor/use-question-menu.ts.
   const questionMenu = useQuestionMenu(editor);
   const [imageQuestionOpen, setImageQuestionOpen] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
 
   const lastLoadedContentRef = useRef<string | null>(null);
   // documentLoadedRef / documentLoadedSignal: guard for deferred insertions
@@ -1343,6 +1345,41 @@ export const TiptapEditor = ({
     });
   }, [sectionsToAppend, editor, clearSectionsToAppend, debouncedLiveSync, documentLoadedSignal]);
 
+  // "Import paper": the dialog hands over finished blocks. They go at the end
+  // of the paper in one transaction, so a single undo takes the import back out.
+  const insertImportedBlocks = useCallback(
+    (blocks: any[], questions: number): boolean => {
+      if (!editor || editor.isDestroyed || !documentLoadedRef.current || blocks.length === 0) {
+        toast.error("The editor is still loading. Try again in a moment.");
+        return false;
+      }
+      let hasHeader = false;
+      editor.state.doc.descendants((node: any) => {
+        if (node.type.name === "paperHeaderBlock") {
+          hasHeader = true;
+          return false;
+        }
+      });
+      const insertPosition = getLastPageInsertPos(editor);
+      const append = editor.chain().insertContentAt(insertPosition, blocks);
+      if (!hasHeader) {
+        append.insertContentAt(0, headerJSONFromBrand(paperMetadataRef.current));
+      }
+      if (!append.run()) {
+        toast.error("The imported questions could not be added to the paper.");
+        return false;
+      }
+      scrollToDocumentPosition(editor, insertPosition);
+      debouncedLiveSync(editor);
+      debouncedLiveSync.flush();
+      toast.success(
+        `Imported ${questions} question${questions === 1 ? "" : "s"} — check them against the original before using the paper.`,
+      );
+      return true;
+    },
+    [editor, debouncedLiveSync],
+  );
+
   // ── Tray "Undo" → remove a previously inserted question from the doc ──
   // The review tray records every generated question and lets the teacher
   // pull them back out after inserting (see `planRemovals` for the matching).
@@ -1381,6 +1418,7 @@ export const TiptapEditor = ({
           editor={editor}
           onFindReplace={() => setShowFindReplace((v) => !v)}
           onQuestionFromImage={() => setImageQuestionOpen(true)}
+          onImportPaper={() => setImportOpen(true)}
           paperId={paperIdRef.current}
           exportType={exportType}
         />
@@ -1446,6 +1484,12 @@ export const TiptapEditor = ({
             toast.success("Question added — check it before using the paper.");
           }
         }}
+      />
+      <ImportPaperDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        subject={paperMetadata?.subject || ""}
+        onInsert={(blocks, { questions }) => insertImportedBlocks(blocks, questions)}
       />
       <ImageQuestionDialog
         open={questionMenu.ownImageDialogOpen}

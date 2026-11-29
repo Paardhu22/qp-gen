@@ -21,7 +21,6 @@
  */
 
 import * as React from "react";
-import katex from "katex";
 import { toast } from "sonner";
 import {
   ArrowUpRight,
@@ -68,6 +67,7 @@ import {
   type ImageEdit,
 } from "../image-edits";
 import { ACCEPTED_TYPES, loadImage, prepareUpload, renderEditedBlob, renderEditedImage } from "../render-edits";
+import { MathText } from "./math-text";
 
 const FALLBACK_TYPES: ImageQuestionType[] = [
   { value: "", label: "Let the AI choose" },
@@ -85,28 +85,6 @@ const TOOLS: { tool: EditorTool; label: string; icon: React.ReactNode; hint: str
   { tool: "label", label: "Label", icon: <Type className="size-3.5" />, hint: "Click where the text should go" },
   { tool: "cover", label: "Cover", icon: <EyeOff className="size-3.5" />, hint: "Drag over a part to remove it" },
 ];
-
-/** Text with `\( … \)` maths typeset, for the question preview. */
-function MathText({ text }: { text: string }) {
-  const parts = React.useMemo(() => text.split(/(\\\([\s\S]+?\\\)|\\\[[\s\S]+?\\\])/g), [text]);
-  return (
-    <>
-      {parts.map((part, i) => {
-        const display = part.startsWith("\\[");
-        if (part.startsWith("\\(") || display) {
-          const latex = part.slice(2, -2).trim();
-          return (
-            <span
-              key={i}
-              dangerouslySetInnerHTML={{ __html: katex.renderToString(latex, { displayMode: display, throwOnError: false }) }}
-            />
-          );
-        }
-        return <React.Fragment key={i}>{part}</React.Fragment>;
-      })}
-    </>
-  );
-}
 
 interface Props {
   open: boolean;

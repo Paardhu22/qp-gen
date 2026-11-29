@@ -32,6 +32,7 @@ import {
   Undo,
   Redo,
   PlusCircle,
+  FileInput,
   Save,
 
   Calculator,
@@ -675,6 +676,8 @@ interface ToolbarProps {
   onFindReplace?: () => void;
   /** Opens the "Question from an image" dialog. */
   onQuestionFromImage?: () => void;
+  /** Opens the "Import a paper" dialog. */
+  onImportPaper?: () => void;
   paperId?: string | null;
   exportType?: ExportType;
 }
@@ -683,6 +686,7 @@ export const EditorToolbar: React.FC<ToolbarProps> = ({
   editor,
   onFindReplace,
   onQuestionFromImage,
+  onImportPaper,
   paperId,
   exportType = "question_paper",
 }) => {
@@ -1349,6 +1353,20 @@ export const EditorToolbar: React.FC<ToolbarProps> = ({
           insertAfterCurrentBlock={insertAfterCurrentBlock}
           editor={editor}
         />
+
+        {/* Another paper — PDF, Word or photos — brought in as boxes. */}
+        {onImportPaper ? (
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={onImportPaper}
+            title="Import a paper — turn a PDF, Word file or photos of a paper into questions here"
+            className="h-6 px-3 text-[10px] font-semibold rounded-sm transition-colors flex items-center gap-1.5 border border-border bg-background text-foreground hover:bg-accent hover:border-primary/40"
+          >
+            <FileInput className="h-3 w-3 text-primary" />
+            Import paper
+          </button>
+        ) : null}
 
         <ToolbarDivider />
 

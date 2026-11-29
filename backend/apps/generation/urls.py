@@ -15,6 +15,7 @@ from .design_views import (
     TemplateResolveView,
 )
 from .image_views import ImageEditPlanView, ImageQuestionView, ImageUploadView
+from .import_views import PaperImportView
 from .views import (
     AnswerKeyView,
     AnswerScriptGenerateView,
@@ -88,6 +89,10 @@ urlpatterns = [
     path("image-question", ImageQuestionView.as_view(), name="image-question"),
     path("image-edit-plan", ImageEditPlanView.as_view(), name="image-edit-plan"),
     path("image-upload", ImageUploadView.as_view(), name="image-upload"),
+    # Another paper — a PDF, photos of its pages, a Word file — read into
+    # questions for the editor to preview. Pictures are cropped and stored;
+    # nothing is written to the paper until the teacher inserts it.
+    path("import-paper", PaperImportView.as_view(), name="import-paper"),
     # Must stay below `templates/resolve` and `templates/fork`: this pattern
     # would otherwise swallow them as template ids.
     path(

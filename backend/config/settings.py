@@ -373,6 +373,11 @@ OCR_MODEL = os.environ.get("OCR_MODEL", "").strip() or None
 # (services/generation/image_question.py). Needs a vision-capable model; falls
 # back to OPENAI_VISION_MODEL.
 IMAGE_QUESTION_MODEL = os.environ.get("IMAGE_QUESTION_MODEL", "").strip() or None
+# Reading an existing paper's pages in the editor's "Import paper" dialog
+# (services/papers/importing/). Needs a vision-capable model; falls back to
+# OPENAI_VISION_MODEL. Pages are read PAPER_IMPORT_CONCURRENCY at a time.
+PAPER_IMPORT_MODEL = os.environ.get("PAPER_IMPORT_MODEL", "").strip() or None
+PAPER_IMPORT_CONCURRENCY = int(os.environ.get("PAPER_IMPORT_CONCURRENCY", "4"))
 
 # ─── Question Pool architecture ────────────────────────────────────────────
 # Model 1 (pool generation). Explicit default, independent of OPENAI_MODEL.

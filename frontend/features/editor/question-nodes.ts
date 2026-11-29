@@ -475,6 +475,8 @@ export interface InsertableQuestion {
   image_url?: string;
   /** What the picture shows, for a screen reader. */
   image_alt?: string;
+  /** Further pictures after `image_url`, in order (an imported question can carry several). */
+  images?: { url: string; alt?: string }[];
   metadata?: Record<string, any> | null;
 }
 
@@ -494,6 +496,10 @@ export function buildQuestionBlock(question: InsertableQuestion): any {
 
   const figureNode = buildFigureNode(question.image_url, question.image_alt);
   if (figureNode) content.push(figureNode);
+  for (const image of question.images ?? []) {
+    const extra = buildFigureNode(image.url, image.alt);
+    if (extra) content.push(extra);
+  }
 
   const declaredType = normalizeType(question.type);
   const hasOptions = options.length > 0 && declaredType !== "TF";
