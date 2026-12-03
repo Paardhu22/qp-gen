@@ -8,6 +8,8 @@ from typing import Any, Dict, List, Optional, Tuple
 import openai
 from django.conf import settings
 
+from services.llm.openai_client import luna_reasoning_kwargs
+
 logger = logging.getLogger("[PDF_ANALYSIS_SERVICE]")
 
 # In-memory SHA-256 metadata cache to avoid duplicate GPT calls
@@ -230,7 +232,7 @@ def analyze_pdf_buffer(buffer: bytes, file_name: str = "document.pdf") -> Dict[s
             "pagesAnalyzed": len(pages_read),
         }
 
-    model_name = getattr(settings, "POOL_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini"
+    model_name = settings.POOL_MODEL or settings.DEFAULT_OPENAI_CHAT_MODEL
     client = openai.OpenAI(api_key=api_key)
 
     try:
@@ -244,7 +246,8 @@ def analyze_pdf_buffer(buffer: bytes, file_name: str = "document.pdf") -> Dict[s
                 },
             ],
             temperature=0.0,
-            max_tokens=250,
+            max_completion_tokens=250,
+            **luna_reasoning_kwargs(model_name),
             response_format={"type": "json_object"},
         )
 

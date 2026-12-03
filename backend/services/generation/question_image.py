@@ -150,7 +150,7 @@ def normalize_style(raw: Any) -> str:
 
 
 def _image_model() -> str:
-    return str(getattr(settings, "OPENAI_IMAGE_MODEL", "gpt-image-1"))
+    return str(getattr(settings, "OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare"))
 
 
 def _image_size() -> str:
@@ -308,7 +308,7 @@ def generate_question_image(
         "size": _image_size(),
         "n": 1,
     }
-    # gpt-image-1 takes low|medium|high. dall-e uses standard|hd, so passing
+    # GPT image models take low|medium|high. dall-e uses standard|hd, so passing
     # ours would be a BadRequestError on any other model.
     if _image_model().startswith("gpt-image"):
         generate_kwargs["quality"] = _image_quality()

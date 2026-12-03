@@ -331,8 +331,7 @@ if not OPENAI_API_KEY:
 # another's env override. In particular, POOL_MODEL / REVIEW_MODEL /
 # ANSWER_MODEL do NOT fall back to OPENAI_MODEL — a deployment that set
 # `OPENAI_MODEL=gpt-4o` (a 30k-TPM model) must not drag Model 1's whole-chapter
-# request into that ceiling. Defaults are gpt-4.1-mini: a large-context, high-
-# TPM model that comfortably fits a per-chapter prompt.
+# request into that ceiling. The default text and vision model is GPT-6 Luna.
 #
 #   POOL_MODEL      — Model 1 (pool generation)
 #   REVIEW_MODEL    — Model 2 (paper assembly review)
@@ -341,13 +340,14 @@ if not OPENAI_API_KEY:
 #                     generates questions; see services/chat.py)
 #   OPENAI_EMBEDDING_MODEL — retrieval embeddings (text-embedding-3-small)
 #   OPENAI_MODEL    — legacy/blueprint fallback ONLY; nothing above inherits it.
-OPENAI_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4.1-mini")
+DEFAULT_OPENAI_CHAT_MODEL = "gpt-6-luna"
+OPENAI_MODEL = os.environ.get("OPENAI_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 
 # The dashboard assistant. Deliberately a small, cheap, fast model: it holds a
 # conversation and fills in a form, and never writes a question — that is the
 # pool pipeline's job, on POOL_MODEL. Independent of OPENAI_MODEL for the same
 # reason as every other stage.
-CHAT_MODEL = os.environ.get("CHAT_MODEL", "gpt-4.1-mini")
+CHAT_MODEL = os.environ.get("CHAT_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 
 # Per-request ceiling on every OpenAI call. The SDK defaults to 600s, which is
 # longer than gunicorn's worker timeout — a hung request would get the worker
@@ -366,7 +366,7 @@ OPENAI_EMBEDDING_MODEL = os.environ.get("OPENAI_EMBEDDING_MODEL", "text-embeddin
 # Used by the (now-optional) vision-caption helper and as the fallback for
 # OCR_MODEL. Ingestion is still GPT-free for text-bearing PDFs; the one
 # exception is a scanned page, which cannot be read any other way.
-OPENAI_VISION_MODEL = os.environ.get("OPENAI_VISION_MODEL", "gpt-4.1-mini")
+OPENAI_VISION_MODEL = os.environ.get("OPENAI_VISION_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 # Page OCR (services/sources/ocr.py). Falls back to OPENAI_VISION_MODEL.
 OCR_MODEL = os.environ.get("OCR_MODEL", "").strip() or None
 # Questions written from a teacher's own image, and edit suggestions for it
@@ -376,17 +376,17 @@ IMAGE_QUESTION_MODEL = os.environ.get("IMAGE_QUESTION_MODEL", "").strip() or Non
 
 # ─── Question Pool architecture ────────────────────────────────────────────
 # Model 1 (pool generation). Explicit default, independent of OPENAI_MODEL.
-POOL_MODEL = os.environ.get("POOL_MODEL", "gpt-4.1-mini")
+POOL_MODEL = os.environ.get("POOL_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 # Model 2 (paper assembly / review) and answer generation. Explicit defaults.
-REVIEW_MODEL = os.environ.get("REVIEW_MODEL", "gpt-4.1-mini")
-ANSWER_MODEL = os.environ.get("ANSWER_MODEL", "gpt-4.1-mini")
+REVIEW_MODEL = os.environ.get("REVIEW_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
+ANSWER_MODEL = os.environ.get("ANSWER_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 
 # Reads a question and decides what figure it wants — and, for a chart, with
 # what numbers (services/generation/figures/extract.py). Its own setting for the same
 # reason as every other stage: this one runs on EVERY "add a picture" click,
 # so a deployment that pointed it at a low-TPM model would rate-limit an
 # interactive action rather than a background batch.
-FIGURE_SPEC_MODEL = os.environ.get("FIGURE_SPEC_MODEL", "gpt-4.1-mini")
+FIGURE_SPEC_MODEL = os.environ.get("FIGURE_SPEC_MODEL", DEFAULT_OPENAI_CHAT_MODEL)
 
 # ─── Per-chapter Model 1 execution (TPM safety) ─────────────────────────────
 # Model 1 processes ONE chapter per request, never the whole upload. These
@@ -466,7 +466,7 @@ POOL_EXACT_MARGIN_PERCENT = _int_env(
 # marked B" when B is a smudge — a cheap image on a labelled figure is not a
 # cheaper question, it is a broken one. Cost is now bounded by the teacher
 # asking, which is the right lever.
-OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-1")
+OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL", "gpt-image-2.6-flare")
 OPENAI_IMAGE_SIZE = os.environ.get("OPENAI_IMAGE_SIZE", "1024x1024")
 OPENAI_IMAGE_QUALITY = os.environ.get("OPENAI_IMAGE_QUALITY", "high").strip().lower()
 # Process-wide ceiling on concurrent image requests. Image generation is slow

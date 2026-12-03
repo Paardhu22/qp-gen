@@ -537,7 +537,7 @@ def _generate_single_answer_llm_only(
         options=question.get("options"),
     )
 
-    # Call LLM. `max_completion_tokens` for gpt-5 family includes the
+    # Call LLM. `max_completion_tokens` for reasoning models includes the
     # INTERNAL reasoning tokens, not just the visible JSON — and the
     # default reasoning_effort burns through hundreds of those tokens
     # before emitting a character. With the old budget of 1000 a
@@ -570,13 +570,8 @@ def _generate_single_answer_llm_only(
             response_format={"type": "json_object"},
             max_completion_tokens=token_budget,
         )
-        # `reasoning_effort` is only accepted by gpt-5 / o-series
-        # reasoning models. Passing it to a non-reasoning model
-        # (gpt-4o, gpt-4-turbo) returns BadRequestError, which is why
-        # we gate on the model-name prefix. The settings default is
-        # "gpt-5-mini", which always benefits.
         model = settings.ANSWER_MODEL or ""
-        if model.startswith("gpt-5") or model.startswith("o1") or model.startswith("o3"):
+        if model.startswith(("gpt-5", "gpt-6", "o1", "o3")):
             kwargs["reasoning_effort"] = "low"
         return client.chat.completions.create(**kwargs)
 

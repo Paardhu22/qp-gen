@@ -65,25 +65,21 @@ no change — it exists only so SQLite tests can write a non-empty option list.
 Add to `backend/.env`:
 
 ```bash
-POOL_MODEL=gpt-4.1-mini
+POOL_MODEL=gpt-6-luna
 CHAPTER_MD_MAX_CHARS=240000
 
-IMAGE_QUESTION_STRATEGY=generate
-IMAGE_QUESTIONS_PER_POOL=8
-OPENAI_IMAGE_MODEL=gpt-image-1
+OPENAI_IMAGE_MODEL=gpt-image-2.6-flare
 OPENAI_IMAGE_SIZE=1024x1024
-IMAGE_COST_USD_PER_IMAGE=0.04
 ```
 
-Every one of these has a working default, so a missed variable degrades rather
-than crashes. `POOL_MODEL` defaulting to `gpt-4.1-mini` is the only one worth
-double-checking — if your OpenAI account lacks access to it, set it to a model
-you do have.
+On an existing deployment, remove overrides pointing at retired text or vision models
+to pick up the `gpt-6-luna` defaults. Check `OPENAI_MODEL`, `POOL_MODEL`,
+`REVIEW_MODEL`, `ANSWER_MODEL`, `CHAT_MODEL`, `FIGURE_SPEC_MODEL`,
+`OPENAI_VISION_MODEL`, `OCR_MODEL`, `IMAGE_QUESTION_MODEL`, and `ASSET_MODEL`.
+Restart the backend after changing its environment.
 
-`gpt-image-1` requires a **verified** OpenAI organisation. If yours is not
-verified the image stage will fail every call, log the failures, and produce a
-text-only pool. Generation still succeeds. To avoid the wasted calls entirely,
-set `IMAGE_QUESTIONS_PER_POOL=0` or `IMAGE_QUESTION_STRATEGY=reuse`.
+Remove or update any `OPENAI_IMAGE_MODEL=gpt-image-1` override as well.
+The image model draws on demand in the editor.
 
 ## 3. Deploy
 

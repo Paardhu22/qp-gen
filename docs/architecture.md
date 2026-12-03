@@ -54,7 +54,7 @@ commits have landed since. The large ones:
 | **Structured questions.** Case studies, passages and data questions come back as `stimulus` + `parts` whose marks must add up. | `services/generation/pool/structure.py` | §11.3 |
 | **Replace one question** from the bank first, then a one-slot generation. | `services/generation/pool/replace.py` | §11.6 |
 | **Durable generation runs.** The stream is a reader of a recorded run; a dropped client re-attaches with a cursor. SSE keepalive pings stop proxies from killing quiet streams. | `services/generation/runs.py`, `pool/keepalive.py` | §12 |
-| **The speculative image stage is gone**, along with `image_model.py` and the VI (visually-impaired) alternative. Figures are now drawn **on demand** in the editor: deterministic SVG charts, or one `gpt-image-1` picture per click. | `services/generation/figures/`, `services/generation/question_image.py` | §13 |
+| **The speculative image stage is gone**, along with `image_model.py` and the VI (visually-impaired) alternative. Figures are now drawn **on demand** in the editor: deterministic SVG charts, or one `gpt-image-2.6-flare` picture per click. | `services/generation/figures/`, `services/generation/question_image.py` | §13 |
 | **Dashboard assistant.** A chat that grows a paper spec and hands off to the real generation. | `apps/chat/`, `services/chat.py` | §14 |
 | **Organizations.** Schools, multi-school membership, active-school switcher, email-domain matching, teacher invites, superadmin onboarding, monthly token limits, spend reported in INR. | `apps/organizations/`, `services/usage_*.py` | §6 |
 | **Brand kit.** A school's identity and logo stored once and printed on the paper header. | `apps/accounts` (`BrandKit`, `BrandAsset`), `services/organizations/brand_kit.py` | §15 |
@@ -155,7 +155,7 @@ flowchart TB
         S3[("AWS S3 ×2 buckets<br/>uploads + HSAT textbooks")]
     end
 
-    OAI(("OpenAI<br/>gpt-4.1-mini · text-embedding-3-small<br/>gpt-image-1 (on demand only)"))
+    OAI(("OpenAI<br/>gpt-6-luna · text-embedding-3-small<br/>gpt-image-2.6-flare (on demand only)"))
 
     BB --> SSE_C
     CHAT --> SSE_C
@@ -350,7 +350,7 @@ qp-gen/
 │   │   │   ├── blueprint/        ← CBSE rules engine: subjects, Bloom bands, board systems
 │   │   │   ├── rules/            ← syllabus scope, language validation, content filters
 │   │   │   ├── runs.py           ← durable runs: record() / follow()
-│   │   │   └── question_image.py ← one gpt-image-1 picture per teacher click
+│   │   │   └── question_image.py ← one gpt-image-2.6-flare picture per teacher click
 │   │   ├── sources/             ← uploads and the HSAT library → chunks → retrieval
 │   │   │   ├── documents.py · pdf.py · ocr.py · chunking.py · semantic_pipeline.py
 │   │   │   ├── pdf_analysis.py · pdf_validation.py · subject_detection.py · readiness.py
@@ -410,7 +410,7 @@ qp-gen/
 |---|---|---|
 | Backend framework | **Django 5.0 + DRF 3.15** | Mature ORM over a pre-existing Prisma schema; DRF for the auth/permission stack. |
 | Database | **PostgreSQL + pgvector 0.2.5** (SQLite for local dev/tests) | Relational bank + 1536-dim embedding column in one store. SQLite runs in WAL mode with a busy timeout (`apps/common/db_pragmas.py`) so concurrent ingests don't lock. |
-| LLM provider | **OpenAI** (`openai` 2.41) | `gpt-4.1-mini` for Models 1 & 2, assets, chat, OCR and figure specs; `gpt-image-1` for on-demand pictures; `text-embedding-3-small` for retrieval. |
+| LLM provider | **OpenAI** (`openai` 2.41) | `gpt-6-luna` for Models 1 & 2, assets, chat, OCR and figure specs; `gpt-image-2.6-flare` for on-demand pictures; `text-embedding-3-small` for retrieval. |
 | PDF | **PyMuPDF**, pypdf, python-docx | Text + page rendering for OCR. |
 | Auth | **AWS Cognito** (RS256 JWT, PyJWT + cryptography) | Managed user pool; backend validates tokens against pool JWKS. |
 | Object storage | **AWS S3 ×2** (`django-storages` + raw boto3) | Uploads/images bucket + read-only HSAT textbook bucket, possibly in different regions. |
@@ -1357,7 +1357,7 @@ fit. The previous single image-model call invented wedge values, because it was
 never told them, and no prompt fixes a model guessing at data.
 
 **Pictures** (`services/generation/question_image.py`, `POST /api/generation/question-image`)
-draw one `gpt-image-1` image per click in `line_art`, `realistic` or `cartoon`
+draw one `gpt-image-2.6-flare` image per click in `line_art`, `realistic` or `cartoon`
 style. Quality is `high` on purpose, because a low-tier render turns label "B"
 into a smudge. `OPENAI_IMAGE_CONCURRENCY` (1) caps bursts.
 
@@ -1612,16 +1612,16 @@ and settings raise if they are missing. Tests swap to in-memory SQLite when
 
 | Var | Stage | Default |
 |---|---|---|
-| `POOL_MODEL` | Model 1 | `gpt-4.1-mini` |
-| `REVIEW_MODEL` | Model 2 review | `gpt-4.1-mini` |
-| `ANSWER_MODEL` | answer keys / scripts | `gpt-4.1-mini` |
+| `POOL_MODEL` | Model 1 | `gpt-6-luna` |
+| `REVIEW_MODEL` | Model 2 review | `gpt-6-luna` |
+| `ANSWER_MODEL` | answer keys / scripts | `gpt-6-luna` |
 | `ASSET_MODEL` | English asset generators | falls back to `POOL_MODEL` |
-| `CHAT_MODEL` | dashboard assistant | `gpt-4.1-mini` |
-| `FIGURE_SPEC_MODEL` | chart spec extraction | `gpt-4.1-mini` |
-| `OPENAI_VISION_MODEL` / `OCR_MODEL` | OCR (`OCR_MODEL` falls back to vision) | `gpt-4.1-mini` |
-| `OPENAI_IMAGE_MODEL` / `_SIZE` / `_QUALITY` | on-demand pictures | `gpt-image-1` / `1024x1024` / `high` |
+| `CHAT_MODEL` | dashboard assistant | `gpt-6-luna` |
+| `FIGURE_SPEC_MODEL` | chart spec extraction | `gpt-6-luna` |
+| `OPENAI_VISION_MODEL` / `OCR_MODEL` | OCR (`OCR_MODEL` falls back to vision) | `gpt-6-luna` |
+| `OPENAI_IMAGE_MODEL` / `_SIZE` / `_QUALITY` | on-demand pictures | `gpt-image-2.6-flare` / `1024x1024` / `high` |
 | `OPENAI_EMBEDDING_MODEL` | retrieval | `text-embedding-3-small` |
-| `OPENAI_MODEL` | legacy/blueprint fallback only | `gpt-4.1-mini` |
+| `OPENAI_MODEL` | legacy/blueprint fallback only | `gpt-6-luna` |
 
 > **Per-stage isolation is deliberate.** A deployment that set
 > `OPENAI_MODEL=gpt-4o` (a 30k-TPM model) must not drag Model 1's whole-chapter

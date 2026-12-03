@@ -26,7 +26,7 @@ from typing import Any, Dict, Optional
 
 from django.conf import settings
 
-from services.llm.openai_client import get_openai_client
+from services.llm.openai_client import get_openai_client, luna_reasoning_kwargs
 # Private by name, shared by intent: this is the one helper that files an
 # ApiUsage row against the caller's billing organisation, and a new billable
 # call that skipped it would be invisible to the monthly limit — the exact
@@ -123,6 +123,7 @@ def extract_figure_spec(*, question_text: str, user=None) -> Dict[str, Any]:
             # non-zero temperature here means the same question extracts
             # different data on two runs.
             temperature=0,
+            **luna_reasoning_kwargs(_spec_model()),
             response_format={"type": "json_object"},
         )
         _record_usage(user, "figure_spec", _spec_model(), completion.usage)

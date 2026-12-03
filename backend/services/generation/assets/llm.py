@@ -39,9 +39,7 @@ class AssetLLMError(RuntimeError):
 def resolve_model(explicit: Optional[str] = None) -> str:
     if explicit:
         return explicit
-    return getattr(settings, "ASSET_MODEL", "") or getattr(
-        settings, "POOL_MODEL", getattr(settings, "OPENAI_MODEL", "gpt-4.1-mini")
-    )
+    return settings.ASSET_MODEL or settings.POOL_MODEL
 
 
 def request_objects(

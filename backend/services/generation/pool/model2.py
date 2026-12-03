@@ -5,7 +5,7 @@ Model 2 never writes questions. It selects them, in five stages:
     1. Python filters the pool to what is eligible for this paper.
     2. Python builds a constraint-satisfying candidate set: a valid pick for
        every slot, PLUS alternates so the review stage has real room to move.
-    3. gpt-4.1-mini reviews only that candidate set and returns its choices.
+    3. The review model checks only that candidate set and returns its choices.
     4. Those choices come back as slot → question-id pairs.
     5. Python validates the response and, if anything is wrong, ships its own
        stage-2 selection instead.
@@ -737,9 +737,7 @@ def assemble_paper(
     if use_review and assignments:
         # Model 2 review runs on REVIEW_MODEL — an explicit knob, never inherited
         # from OPENAI_MODEL (see config.settings).
-        resolved_model = model or getattr(
-            settings, "REVIEW_MODEL", getattr(settings, "POOL_MODEL", "gpt-4.1-mini")
-        )
+        resolved_model = model or settings.REVIEW_MODEL
         applied, swaps, reason = _run_review(
             assignments,
             subject=subject,

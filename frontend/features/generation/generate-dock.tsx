@@ -36,6 +36,7 @@ import { ArrowUp, BookMarked, LayoutTemplate, PanelRightClose } from "lucide-rea
 
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { Spinner } from "@/components/ui/spinner";
 import { questionTypeLabel } from "@/features/question-types/question-types";
 import { cn } from "@/lib/utils";
 
@@ -135,6 +136,9 @@ export function GenerateDock({
 }: Props) {
   const [brief, setBrief] = React.useState("");
   const fieldRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const completedSlots = plannedTotal > 0 && generatedCount > 0
+    ? Math.min(generatedCount, plannedTotal)
+    : null;
 
   const submit = () => {
     const text = brief.trim();
@@ -273,14 +277,15 @@ export function GenerateDock({
           {/* ── While a run is in flight ──────────────────────────────────
               A count against the blueprint's own slot total once it is known
               (from the `plan` event — the one number in this stream that is
-              an actual target, not an over-generated pool size), and an
-              indeterminate sweep before that. Below it, the most recent
-              question to land, so the panel reads as work happening rather
-              than a spinner that might be stuck. */}
+              an actual target, not an over-generated pool size). Keep the
+              activity sweep until the first paper question streams in. */}
           {generating ? (
-            <div className="mb-3 rounded-lg border border-border bg-muted/40 p-3">
+            <div className="mb-3 rounded-lg border border-primary/20 bg-primary/5 p-3">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-medium text-foreground">
+                <span className="flex items-center gap-2 text-[13px] font-medium text-foreground">
+                  <span aria-hidden="true" className="flex shrink-0 text-primary">
+                    <Spinner className="size-3.5 motion-reduce:animate-none" />
+                  </span>
                   Writing your paper
                 </span>
                 {plannedTotal > 0 ? (
@@ -290,26 +295,26 @@ export function GenerateDock({
                 ) : null}
               </div>
 
-              {plannedTotal > 0 ? (
-                <Progress
-                  value={Math.min(generatedCount, plannedTotal)}
-                  max={plannedTotal}
-                  className="mt-2 [&_[data-slot=progress-track]]:h-1"
-                />
-              ) : (
-                <div className="mt-2 h-1 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full w-2/5 rounded-full bg-primary animate-[loading-bar_1.6s_ease-in-out_infinite]" />
-                </div>
-              )}
+              <Progress
+                aria-label="Paper generation"
+                aria-valuetext={
+                  plannedTotal > 0
+                    ? `${generatedCount} of ${plannedTotal} paper questions ready`
+                    : undefined
+                }
+                value={completedSlots}
+                max={plannedTotal || undefined}
+                className="paper-generation-progress mt-2"
+              />
 
-              <p className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
+              <p role="status" className="mt-2 text-[12px] leading-relaxed text-muted-foreground">
                 {status || "Planning the blueprint…"}
               </p>
 
               {lastQuestion ? (
                 <p
                   key={generatedCount}
-                  className="mt-1.5 truncate text-[12px] text-foreground/80 animate-in fade-in slide-in-from-bottom-1 duration-300"
+                  className="mt-1.5 truncate text-[12px] text-foreground/80 motion-safe:animate-in motion-safe:fade-in motion-safe:slide-in-from-bottom-1 motion-safe:duration-300"
                 >
                   Just written — {lastQuestion.section}
                   {lastQuestion.type ? ` · ${humanizeType(lastQuestion.type)}` : ""}

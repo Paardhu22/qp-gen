@@ -574,11 +574,34 @@ html[data-auth-page] *.dark {
     0% {
         transform: translateX(-100%);
     }
-    50% {
-        transform: translateX(60%);
-    }
     100% {
-        transform: translateX(200%);
+        transform: translateX(250%);
+    }
+}
+
+.paper-generation-progress [data-slot="progress-track"] {
+    background-color: color-mix(in oklab, var(--primary) 13%, transparent);
+}
+
+.paper-generation-progress [data-slot="progress-indicator"] {
+    border-radius: 9999px;
+}
+
+.paper-generation-progress [data-slot="progress-indicator"][data-indeterminate] {
+    width: 40%;
+    margin-inline: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+    .paper-generation-progress [data-slot="progress-indicator"][data-indeterminate] {
+        margin-inline: 0;
+        animation: loading-bar 1.6s linear infinite;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .paper-generation-progress [data-slot="progress-indicator"] {
+        transition: none;
     }
 }
 

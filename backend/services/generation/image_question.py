@@ -360,7 +360,7 @@ def _model() -> str:
     return (
         str(getattr(settings, "IMAGE_QUESTION_MODEL", "") or "").strip()
         or getattr(settings, "OPENAI_VISION_MODEL", "")
-        or getattr(settings, "OPENAI_MODEL", "gpt-4.1-mini")
+        or settings.OPENAI_MODEL
     )
 
 
@@ -478,8 +478,7 @@ def _complete_json(messages: List[Dict[str, Any]], *, user, operation: str) -> D
         response_format={"type": "json_object"},
         max_completion_tokens=3000,
     )
-    # `reasoning_effort` is only accepted by gpt-5 / o-series models.
-    if model.startswith(("gpt-5", "o1", "o3")):
+    if model.startswith(("gpt-5", "gpt-6", "o1", "o3")):
         kwargs["reasoning_effort"] = "low"
     try:
         completion = get_openai_client().chat.completions.create(**kwargs)

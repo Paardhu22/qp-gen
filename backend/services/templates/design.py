@@ -43,7 +43,7 @@ from typing import Any, Dict, List, Optional
 
 from django.conf import settings
 
-from services.llm.openai_client import _record_usage, get_openai_client
+from services.llm.openai_client import _record_usage, get_openai_client, luna_reasoning_kwargs
 from services.question_types import (
     available_types,
     find_type_in_text,
@@ -58,7 +58,7 @@ def _model() -> str:
     # Same model as the dashboard assistant: this is comprehension of a short
     # instruction, not question writing, and POOL_MODEL's budget belongs to the
     # questions themselves.
-    return getattr(settings, "CHAT_MODEL", "gpt-4.1-mini")
+    return settings.CHAT_MODEL
 
 
 # ── Vocabulary ──────────────────────────────────────────────────────────
@@ -689,6 +689,7 @@ def design_paper(
         client = get_openai_client()
         completion = client.chat.completions.create(
             model=_model(),
+            **luna_reasoning_kwargs(_model()),
             messages=[
                 {"role": "system", "content": _DESIGN_PROMPT},
                 {

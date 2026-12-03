@@ -6,14 +6,14 @@ from django.conf import settings
 from openai import OpenAI
 
 from .provider import LLMMessage, LLMProvider, LLMRequest, LLMResponse
-from services.llm.openai_client import _record_usage
+from services.llm.openai_client import _record_usage, luna_reasoning_kwargs
 
 logger = logging.getLogger("[OPENAI_PROVIDER]")
 
 #: Reasoning-family models reject `max_tokens` and require
 #: `max_completion_tokens` (that limit also covers hidden reasoning tokens).
 #: Everything else — gpt-4.1*, gpt-4o* — takes `max_tokens`.
-_REASONING_MODEL_RE = re.compile(r"^(gpt-5|o1|o3|o4)", re.IGNORECASE)
+_REASONING_MODEL_RE = re.compile(r"^(gpt-[56]|o1|o3|o4)", re.IGNORECASE)
 
 
 def _token_limit_kwarg(model: str, max_output_tokens: Optional[int]) -> Dict[str, Any]:
@@ -39,6 +39,7 @@ class OpenAIProvider(LLMProvider):
         # response_format=None is not the same as leaving it out.
         if request.response_format:
             kwargs["response_format"] = request.response_format
+        kwargs.update(luna_reasoning_kwargs(request.model))
         kwargs.update(_token_limit_kwarg(request.model, request.max_output_tokens))
         return kwargs
 

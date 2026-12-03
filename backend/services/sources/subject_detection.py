@@ -6,6 +6,8 @@ from typing import Any, Dict, List, Optional
 import openai
 from django.conf import settings
 
+from services.llm.openai_client import luna_reasoning_kwargs
+
 logger = logging.getLogger("[SUBJECT_DETECTION_SERVICE]")
 
 SUPPORTED_SUBJECTS: List[str] = [
@@ -123,7 +125,7 @@ def detect_subject_from_pdf_buffer(buffer: bytes) -> Dict[str, Any]:
             "error": "OpenAI API key not configured",
         }
 
-    model_name = getattr(settings, "POOL_MODEL", "gpt-4.1-mini") or "gpt-4.1-mini"
+    model_name = settings.POOL_MODEL or settings.DEFAULT_OPENAI_CHAT_MODEL
 
     client = openai.OpenAI(api_key=api_key)
 
@@ -138,7 +140,8 @@ def detect_subject_from_pdf_buffer(buffer: bytes) -> Dict[str, Any]:
                 },
             ],
             temperature=0.0,
-            max_tokens=150,
+            max_completion_tokens=150,
+            **luna_reasoning_kwargs(model_name),
             response_format={"type": "json_object"},
         )
 

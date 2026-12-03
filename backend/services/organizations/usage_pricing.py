@@ -35,6 +35,7 @@ logger = logging.getLogger("[USAGE_PRICING]")
 #: id such as ``gpt-4.1-mini-2025-04-14`` bills at the ``gpt-4.1-mini`` rate
 #: rather than silently falling through to the default.
 DEFAULT_PRICING_USD_PER_MTOK: Dict[str, Tuple[float, float]] = {
+    "gpt-6-luna": (0.10, 0.50),
     "gpt-4.1": (2.00, 8.00),
     "gpt-4.1-mini": (0.40, 1.60),
     "gpt-4.1-nano": (0.10, 0.40),
@@ -50,11 +51,10 @@ DEFAULT_PRICING_USD_PER_MTOK: Dict[str, Tuple[float, float]] = {
     # is what dominates a figure-drawing call — an under-estimate here would be
     # the one that matters, since images are the expensive stage.
     "gpt-image-1": (5.00, 40.00),
+    "gpt-image-2.6": (5.00, 30.00),
 }
 
-#: Used when a model is not in the table at all. Deliberately the rate of the
-#: model this product actually runs on, so an unrecognised name reports a
-#: plausible figure rather than ₹0 — a zero would read as "this stage is free".
+#: Historical estimate for unlisted models. The rate stays stable for existing usage records.
 FALLBACK_USD_PER_MTOK: Tuple[float, float] = (0.40, 1.60)
 
 #: Kept out of the price table because it moves for an entirely different

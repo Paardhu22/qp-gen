@@ -90,6 +90,13 @@ def get_openai_client() -> OpenAI:
     return _client
 
 
+def luna_reasoning_kwargs(model: str) -> dict[str, str]:
+    """Keep Luna within the existing completion budgets and latency targets."""
+    if model.lower().startswith("gpt-6-luna"):
+        return {"reasoning_effort": "none"}
+    return {}
+
+
 def _record_usage(user: Optional[User], operation: str, model: str, usage: object | None) -> None:
     if not usage:
         return
@@ -136,6 +143,7 @@ def generate_answer_key(paper_content_html: str, user: Optional[User] = None) ->
     answer_model = settings.ANSWER_MODEL
     completion = client.chat.completions.create(
         model=answer_model,
+        **luna_reasoning_kwargs(answer_model),
         messages=[
             {"role": "system", "content": "You are a helpful assistant."},
             {"role": "user", "content": prompt},
@@ -158,8 +166,7 @@ def caption_image_for_embedding(
     The stored chunk embeds this caption while the public question payload keeps
     the original image_url in metadata for later multimodal generation.
 
-    Uses ``OPENAI_VISION_MODEL`` (default ``gpt-4o``), NOT the heavier
-    ``OPENAI_MODEL`` reasoning model — captioning a textbook visual for
+    Uses ``OPENAI_VISION_MODEL`` — captioning a textbook visual for
     retrieval only needs the multimodal head, not chain-of-thought. Profiling
     showed a ~7× per-call latency cut from this switch.
     """
@@ -246,7 +253,7 @@ def _vision_completion(
         with gate:
             try:
                 completion = client.chat.completions.create(
-                    model=model, messages=messages
+                    model=model, messages=messages, **luna_reasoning_kwargs(model)
                 )
                 _record_usage(user, operation, model, completion.usage)
                 return (completion.choices[0].message.content or "").strip()

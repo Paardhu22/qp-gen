@@ -32,13 +32,13 @@ from typing import Any, Dict, Iterable, Iterator, List, Optional
 from django.conf import settings
 
 from apps.accounts.models import User
-from services.llm.openai_client import _record_usage, get_openai_client
+from services.llm.openai_client import _record_usage, get_openai_client, luna_reasoning_kwargs
 
 logger = logging.getLogger("[CHAT]")
 
 
 def _model() -> str:
-    return getattr(settings, "CHAT_MODEL", "gpt-4.1-mini")
+    return settings.CHAT_MODEL
 
 
 # ── The spec ────────────────────────────────────────────────────────────
@@ -447,6 +447,7 @@ def extract_spec(
         client = get_openai_client()
         completion = client.chat.completions.create(
             model=_model(),
+            **luna_reasoning_kwargs(_model()),
             messages=[
                 {"role": "system", "content": _EXTRACTION_PROMPT},
                 {
@@ -497,6 +498,7 @@ def stream_reply(
     client = get_openai_client()
     stream = client.chat.completions.create(
         model=_model(),
+        **luna_reasoning_kwargs(_model()),
         messages=messages,
         stream=True,
         stream_options={"include_usage": True},

@@ -15,6 +15,7 @@ from services.organizations.usage_pricing import (
 class RateLookupTests(TestCase):
     def test_a_known_model_gets_its_own_rate(self):
         self.assertEqual(rate_for("gpt-4.1-mini"), (0.40, 1.60))
+        self.assertEqual(rate_for("gpt-6-luna"), (0.10, 0.50))
 
     def test_a_dated_snapshot_bills_at_its_base_rate(self):
         self.assertEqual(rate_for("gpt-4.1-mini-2025-04-14"), (0.40, 1.60))
