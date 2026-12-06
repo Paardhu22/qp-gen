@@ -7,8 +7,9 @@ PDF or DOCX.
 
 | | |
 |---|---|
-| **Backend** | Django 5 + DRF, PostgreSQL + pgvector, OpenAI, AWS Cognito + S3 |
+| **Backend** | Django 5.2 + DRF, PostgreSQL + pgvector, OpenAI, AWS Cognito + S3 |
 | **Frontend** | Next.js 16 (App Router), React 19, TipTap editor, Zustand |
+| **Models** | `gpt-6-luna` for generation, review, answer scripts, chat, OCR and figure specs · `gpt-image-2.6-flare` for on-demand pictures · `text-embedding-3-small` for retrieval |
 
 ## Repo map
 
@@ -40,6 +41,22 @@ docs/       long-form architecture + design records  → docs/README.md
 | login, schools, invites, usage limits | `backend/apps/organizations/` · `backend/services/auth/` · `frontend/features/auth/`, `features/admin/` |
 | PDF / DOCX export | `frontend/features/export/` |
 
+## What it does
+
+- **Templates and blueprints**: start from a CBSE template or describe the
+  paper in plain words; the Blueprint Builder turns either into a slot plan.
+- **Source-grounded generation**: questions are written from the uploaded
+  textbook chapters (scanned pages go through OCR), then selected and reviewed
+  into a paper. Several sets (A/B/C) can come from one question pool, and a
+  difficulty slider shifts the mix of easy and hard questions per slot.
+- **Browser editor**: edit questions, replace one in place, undo/redo, add
+  tables and maths, and draw figures on demand (a chart, or a picture from a
+  description). A question can also be written from the teacher's own image.
+- **Answer scripts and export**: marking schemes with typeset maths, and
+  PDF / DOCX export with the school's logo.
+- **Schools and usage**: Cognito login, per-school members and invites, and
+  monthly token limits priced in INR.
+
 ## Run it locally
 
 **Backend** (needs PostgreSQL with pgvector available and a filled-in `.env`):
@@ -49,6 +66,7 @@ cd backend
 python -m venv venv && source venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env           # set DATABASE_URL, OPENAI_API_KEY, AWS_COGNITO_*
+                               # model names are env-driven (POOL_MODEL, REVIEW_MODEL, ...)
 python manage.py migrate
 python manage.py runserver 0.0.0.0:8000
 ```
@@ -67,7 +85,7 @@ Set `NEXT_PUBLIC_API_BASE_URL` and the `NEXT_PUBLIC_AWS_COGNITO_*` values in
 ## Test it
 
 ```bash
-# backend: ~1,200 tests, ~20 s, runs on in-memory SQLite (never touches your DB)
+# backend: ~1,470 tests, ~20 s, runs on in-memory SQLite (never touches your DB)
 cd backend && venv/bin/python manage.py test --noinput
 
 # frontend
@@ -94,4 +112,5 @@ question-type catalogue also needs `python manage.py export_question_types --che
 
 [`docs/architecture.md`](docs/architecture.md) is the full technical
 reference: the two-layer generation model, the pool pipeline, durable runs, the
-data model, deployment, and the trade-offs behind each.
+data model, deployment, and the trade-offs behind each. The full list of
+model and tuning environment variables is in its configuration section.
