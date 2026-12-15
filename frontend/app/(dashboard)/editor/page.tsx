@@ -4,7 +4,6 @@ import { BlueprintModal, type BlueprintSubmission } from "@/features/generation/
 import { ReviewTray } from "@/features/editor/review-tray";
 import { DocumentOutline } from "@/features/editor/document-outline";
 import { GenerateDock } from "@/features/generation/generate-dock";
-import { EditorBlankState } from "@/features/editor/blank-state";
 import { BuildFromBankDialog } from "@/features/editor/dialogs/build-from-bank-dialog";
 import { HsatSourcePicker } from "@/features/sources/hsat-source-picker";
 import { usePaperGeneration } from "@/features/generation/use-paper-generation";
@@ -64,7 +63,6 @@ import {
 import { exportPaper } from "@/features/export/export-paper";
 import { draftScopeOfDocument } from "@/features/papers/drafts";
 import {
-  isDocumentEmpty,
   isDocumentTargetUnresolved,
   resolveTabContent,
 } from "@/features/papers/set-content";
@@ -127,13 +125,6 @@ export default function EditorPage() {
   const appliedApprovals = useEditorStore((state) => state.appliedApprovals);
   const markApprovalApplied = useEditorStore((state) => state.markApprovalApplied);
   const approvedAt = useEditorStore((state) => state.approvedAt);
-
-  // Drives the blank state. `pages` is the paginated view of the live
-  // document, so this tracks what is actually rendered rather than whatever
-  // was last loaded from the server. Stays false while `pages` is still `[]`
-  // (before TipTap hydrates) so the card never flashes while data is loading.
-  const pages = useEditorStore((state) => state.pages);
-  const documentIsEmpty = isDocumentEmpty(pages);
 
   const [activeSetTab, setActiveSetTab] = useState("A");
   const [loadedSets, setLoadedSets] = useState<any[]>([]);
@@ -1208,23 +1199,6 @@ export default function EditorPage() {
           one: the document's name, then the toolbar (rendered inside
           TiptapEditor), then the page flanked by its panels. */}
       <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Nothing on the page yet. Sits above the sheet rather than replacing
-            it, so the A4 page a teacher may simply want to type on is never
-            taken away. Suppressed while a paper is loading or generating --
-            both are about to put content there, and offering "start a paper"
-            on top of one arriving reads as a failure. */}
-        {documentIsEmpty &&
-        !paperLoading &&
-        !documentTargetUnresolved &&
-        !paperError &&
-        !generation.isGenerating ? (
-          <EditorBlankState
-            onGenerate={() => openBuilder()}
-            onBuildFromBank={() => setBankDialogOpen(true)}
-            onUseTemplate={openTemplateCreator}
-          />
-        ) : null}
-
         {/* Document name. Its own row above the toolbar, the way every editor
             does it — not a status line squeezed into small caps. */}
         <div className="flex h-11 min-h-11 flex-shrink-0 items-center gap-2 border-b border-border bg-background px-3 sm:px-4">
