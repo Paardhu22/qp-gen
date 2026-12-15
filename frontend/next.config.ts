@@ -19,6 +19,10 @@ if (process.env.NODE_ENV === "production" && !process.env.NEXT_PUBLIC_API_BASE_U
 }
 
 const nextConfig: NextConfig = {
+  experimental: {
+    agentUpgrade: "security",
+  },
+
   // Pin the Turbopack workspace root to this directory.
   // Without this, Next infers the root by walking up to the outermost
   // lockfile. A stray package-lock.json in the repo root made it infer
