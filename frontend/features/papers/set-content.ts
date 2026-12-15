@@ -71,3 +71,63 @@ export function resolveTabContent({
 
   return paperContent;
 }
+
+export interface DocumentTargetState {
+  isNew: boolean;
+  paperId: string | null;
+  currentPaperId: string | null;
+  checkedResume: boolean;
+  paperError: string | null;
+}
+
+/**
+ * True while `/editor` has not yet finished resolving & loading its target paper:
+ * - bare `/editor` waiting for the resume lookup or its async `router.replace`
+ * - `/editor?new=true` waiting for `resetToNewPaper()` and its redirect
+ * - `/editor?paperId=X` waiting for `X`'s draft or server record to load
+ *
+ * Holding `TiptapEditor`'s `initialContent` at `undefined` during every one of
+ * these windows prevents it from loading the orphan `current_A` document and
+ * draining pending Question Bank / generation insertions into it before the
+ * real target paper mounts.
+ */
+export function isDocumentTargetUnresolved({
+  isNew,
+  paperId,
+  currentPaperId,
+  checkedResume,
+  paperError,
+}: DocumentTargetState): boolean {
+  if (isNew && !paperId) return true;
+  if (!paperId && !checkedResume) return true;
+  if (paperId && !paperError && currentPaperId !== paperId) return true;
+  return false;
+}
+
+function isEmptyParagraphBlock(block: any): boolean {
+  if (!block || block.type !== "paragraph") return false;
+  if (!Array.isArray(block.content) || block.content.length === 0) return true;
+  return block.content.every(
+    (child: any) =>
+      child?.type === "text" &&
+      typeof child.text === "string" &&
+      child.text.trim() === "",
+  );
+}
+
+/**
+ * True only AFTER the editor has hydrated at least one page (`pages.length > 0`)
+ * and every page contains nothing beyond blank paragraphs.
+ *
+ * Returning `false` when `pages` is `[]` prevents the "This paper is empty"
+ * card from flashing while the user's draft is still loading.
+ */
+export function isDocumentEmpty(
+  pages: Array<{ id?: string; blocks?: any[] }> | null | undefined,
+): boolean {
+  if (!Array.isArray(pages) || pages.length === 0) return false;
+  return pages.every((page) => {
+    const blocks = page?.blocks ?? [];
+    return blocks.every(isEmptyParagraphBlock);
+  });
+}

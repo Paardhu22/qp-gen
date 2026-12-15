@@ -47,7 +47,6 @@ import {
   Monitor,
   Save,
   Sigma,
-  Sparkles,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -1087,7 +1086,7 @@ function PaperForPanel({
         </div>
         {hint && hintMatches ? (
           <span className="flex max-w-full items-center gap-1.5 bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">
-            <Sparkles className="size-3.5 shrink-0" />
+            <Check className="size-3.5 shrink-0" />
             <span className="truncate">Picked up from {hint.from}</span>
           </span>
         ) : null}

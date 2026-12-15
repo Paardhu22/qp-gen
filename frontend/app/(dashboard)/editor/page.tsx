@@ -63,7 +63,11 @@ import {
 } from "@/features/papers/paper-id";
 import { exportPaper } from "@/features/export/export-paper";
 import { draftScopeOfDocument } from "@/features/papers/drafts";
-import { resolveTabContent } from "@/features/papers/set-content";
+import {
+  isDocumentEmpty,
+  isDocumentTargetUnresolved,
+  resolveTabContent,
+} from "@/features/papers/set-content";
 
 export default function EditorPage() {
   const router = useRouter();
@@ -126,9 +130,10 @@ export default function EditorPage() {
 
   // Drives the blank state. `pages` is the paginated view of the live
   // document, so this tracks what is actually rendered rather than whatever
-  // was last loaded from the server.
+  // was last loaded from the server. Stays false while `pages` is still `[]`
+  // (before TipTap hydrates) so the card never flashes while data is loading.
   const pages = useEditorStore((state) => state.pages);
-  const documentIsEmpty = pages.every((page) => (page.blocks?.length ?? 0) === 0);
+  const documentIsEmpty = isDocumentEmpty(pages);
 
   const [activeSetTab, setActiveSetTab] = useState("A");
   const [loadedSets, setLoadedSets] = useState<any[]>([]);
@@ -528,10 +533,21 @@ export default function EditorPage() {
   // writes them under the legacy `current_A` key — `withSetSuffix(null, "A")`
   // — which nothing reads back, so they are orphaned rather than merely raced.)
   //
-  // `checkedResume` is set in every path out of the resume effect, so this can
-  // never latch on: the redirect path sets it in `finally`, the
-  // dashboard-handoff path sets it inline, and `isNew` sets it directly.
-  const documentTargetUnresolved = !isNew && !paperId && !checkedResume;
+  // `documentTargetUnresolved` stays true through BOTH the bare `/editor`
+  // resume redirect AND the subsequent draft/paper load until `currentPaperId`
+  // matches `paperId`. Setting `checkedResume` in `finally` right after
+  // `router.replace(...)` used to open a 1-frame window (before Next.js
+  // committed the new `searchParams`) where `paperId` was still null, letting
+  // `TiptapEditor` load `current_A`, drain `questionsToAppend` into it, flash
+  // on screen for a split millisecond, and then get wiped when the redirect
+  // landed on the real draft.
+  const documentTargetUnresolved = isDocumentTargetUnresolved({
+    isNew,
+    paperId,
+    currentPaperId,
+    checkedResume,
+    paperError,
+  });
 
   // ── Open the right document, without asking ───────────────────────────
   // Opening `/editor` with no `?paperId=` used to pop "Resume previous paper?"
@@ -569,10 +585,13 @@ export default function EditorPage() {
             draftScopeOfDocument(latestDoc) ??
             DRAFT_PAPER_ID)
           : newLocalDraftId();
+        // Deliberately do NOT flip `checkedResume` here: `router.replace` is
+        // async, so keeping `checkedResume` false holds `documentTargetUnresolved`
+        // until `searchParams` delivers `paperId` (preventing a 1-frame load of
+        // `current_A` that would swallow pending Question Bank insertions).
         router.replace(`/editor?paperId=${target}`);
       } catch (error) {
         console.error("Failed to resolve the draft to open:", error);
-      } finally {
         if (active) setCheckedResume(true);
       }
     })();
@@ -688,12 +707,17 @@ export default function EditorPage() {
           }
         } catch (error) {
           console.error("Failed to load local draft metadata:", error);
+          if (active) {
+            setPaperContent("");
+            setCurrentPaperId(paperId);
+          }
         } finally {
           if (active) setPaperLoading(false);
         }
       };
 
       setPaperLoading(true);
+      setPaperContent(undefined);
       loadLocalDraft();
       return () => {
         active = false;
@@ -1191,6 +1215,7 @@ export default function EditorPage() {
             on top of one arriving reads as a failure. */}
         {documentIsEmpty &&
         !paperLoading &&
+        !documentTargetUnresolved &&
         !paperError &&
         !generation.isGenerating ? (
           <EditorBlankState

@@ -78,7 +78,7 @@ writeFileSync(
   ),
 );
 
-const { resolveTabContent } = await import(`file://${file}`);
+const { resolveTabContent, isDocumentTargetUnresolved, isDocumentEmpty } = await import(`file://${file}`);
 
 let passed = 0;
 const failures = [];
@@ -213,6 +213,92 @@ check("an already-serialised approved set is passed through, not double-encoded"
   eq(
     resolveTabContent({ ...base, approvedSets: { A: '{"sections":[]}' } }),
     '{"sections":[]}',
+  );
+});
+
+check("target stays unresolved on bare /editor until resume check or redirect lands", () => {
+  eq(
+    isDocumentTargetUnresolved({
+      isNew: false,
+      paperId: null,
+      currentPaperId: null,
+      checkedResume: false,
+      paperError: null,
+    }),
+    true,
+  );
+});
+
+check("target stays unresolved after redirect lands until the target draft loads", () => {
+  eq(
+    isDocumentTargetUnresolved({
+      isNew: false,
+      paperId: "draft-123",
+      currentPaperId: null,
+      checkedResume: false,
+      paperError: null,
+    }),
+    true,
+  );
+});
+
+check("target resolves once currentPaperId matches paperId", () => {
+  eq(
+    isDocumentTargetUnresolved({
+      isNew: false,
+      paperId: "draft-123",
+      currentPaperId: "draft-123",
+      checkedResume: false,
+      paperError: null,
+    }),
+    false,
+  );
+});
+
+check("target stays unresolved during /editor?new=true redirect", () => {
+  eq(
+    isDocumentTargetUnresolved({
+      isNew: true,
+      paperId: null,
+      currentPaperId: null,
+      checkedResume: true,
+      paperError: null,
+    }),
+    true,
+  );
+});
+
+check("dashboard handoff resolves on bare /editor once checkedResume is true", () => {
+  eq(
+    isDocumentTargetUnresolved({
+      isNew: false,
+      paperId: null,
+      currentPaperId: null,
+      checkedResume: true,
+      paperError: null,
+    }),
+    false,
+  );
+});
+
+check("unhydrated editor (pages = []) is NOT treated as an empty paper", () => {
+  eq(isDocumentEmpty([]), false);
+});
+
+check("a freshly created blank page with one empty paragraph IS empty", () => {
+  eq(isDocumentEmpty([{ id: "page-1", blocks: [{ type: "paragraph" }] }]), true);
+});
+
+check("a page with text or a header/question block is NOT empty", () => {
+  eq(
+    isDocumentEmpty([
+      { id: "page-1", blocks: [{ type: "paragraph", content: [{ type: "text", text: "Q1" }] }] },
+    ]),
+    false,
+  );
+  eq(
+    isDocumentEmpty([{ id: "page-1", blocks: [{ type: "paperHeaderBlock" }] }]),
+    false,
   );
 });
 

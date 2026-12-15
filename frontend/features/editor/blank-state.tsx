@@ -24,7 +24,7 @@
  * fill it.
  */
 
-import { FileText, LayoutTemplate, Sparkles } from "lucide-react";
+import { FileText, LayoutTemplate, PenLine } from "lucide-react";
 
 import { useFirstRun } from "@/features/editor/use-first-run";
 
@@ -43,7 +43,7 @@ export function EditorBlankState({
 
   const actions = [
     {
-      icon: Sparkles,
+      icon: PenLine,
       label: "Generate a paper",
       hint: "Describe it, pick chapters, and let the generator write it.",
       onClick: onGenerate,

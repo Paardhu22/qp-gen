@@ -36,7 +36,11 @@ import { QuestionHoverMenu } from "./question-hover-menu";
 import { FigureDialog } from "./dialogs/figure-dialog";
 import { ImageQuestionDialog } from "./dialogs/image-question-dialog";
 import { toast } from "sonner";
-import { getLastPageInsertPos, insertImageQuestion } from "./insert-image-question";
+import {
+  getFirstPageStartPos,
+  getLastPageInsertPos,
+  insertImageQuestion,
+} from "./insert-image-question";
 import { SwapQuestionDialog } from "./dialogs/swap-question-dialog";
 import { useQuestionMenu } from "@/features/editor/use-question-menu";
 import { OrGroupInvariant } from "./extensions/or-group-invariant";
@@ -1211,7 +1215,10 @@ export const TiptapEditor = ({
       // back the whole append, header included.
       const append = editor.chain().insertContentAt(insertPosition, contentToInsert);
       if (!hasHeader) {
-        append.insertContentAt(0, headerJSONFromBrand(paperMetadataRef.current));
+        append.insertContentAt(
+          getFirstPageStartPos(editor),
+          headerJSONFromBrand(paperMetadataRef.current),
+        );
       }
       append.run();
 
@@ -1250,7 +1257,10 @@ export const TiptapEditor = ({
       // back the whole append, header included.
       const append = editor.chain().insertContentAt(insertPosition, contentToInsert);
       if (!hasHeader) {
-        append.insertContentAt(0, headerJSONFromBrand(paperMetadataRef.current));
+        append.insertContentAt(
+          getFirstPageStartPos(editor),
+          headerJSONFromBrand(paperMetadataRef.current),
+        );
       }
       append.run();
 
@@ -1330,7 +1340,10 @@ export const TiptapEditor = ({
       // back the whole append, header included.
       const append = editor.chain().insertContentAt(insertPosition, contentToInsert);
       if (!hasHeader) {
-        append.insertContentAt(0, headerJSONFromBrand(paperMetadataRef.current));
+        append.insertContentAt(
+          getFirstPageStartPos(editor),
+          headerJSONFromBrand(paperMetadataRef.current),
+        );
       }
       append.run();
 

@@ -13,6 +13,21 @@ import { buildQuestionBlocks } from "./question-nodes";
 
 const QUESTION_NODES = new Set(["questionBlock", "groupedQuestionBlock", "questionGroupBlock"]);
 
+/** The start of the first page's content: where a prepended header belongs. */
+export function getFirstPageStartPos(editor: any): number {
+  const { doc } = editor.state;
+  let firstPageStart: number | null = null;
+
+  doc.descendants((node: any, pos: number) => {
+    if (node.type.name === "page" && firstPageStart === null) {
+      firstPageStart = pos + 1;
+      return false;
+    }
+  });
+
+  return firstPageStart ?? 0;
+}
+
 /** The end of the last page's content: where "append to the paper" goes. */
 export function getLastPageInsertPos(editor: any): number {
   const { doc } = editor.state;
