@@ -9,9 +9,11 @@ something a teacher can act on.
 
 from __future__ import annotations
 
+import io
 from unittest.mock import MagicMock, patch
 
 from django.test import TestCase, override_settings
+from PIL import Image
 
 from services.generation.question_image import (
     STYLE_CARTOON,
@@ -102,9 +104,13 @@ class PromptTests(TestCase):
         self.assertEqual(build_prompt(self.QUESTION, STYLE_LINE_ART), build_prompt(self.QUESTION, STYLE_LINE_ART, " \n "))
 
 
-def _ok_response(payload=b"PNG-BYTES"):
+def _ok_response(payload=None):
     import base64
 
+    if payload is None:
+        output = io.BytesIO()
+        Image.new("RGB", (2, 2), "white").save(output, format="PNG")
+        payload = output.getvalue()
     item = MagicMock()
     item.b64_json = base64.b64encode(payload).decode()
     response = MagicMock()
@@ -156,6 +162,39 @@ class GenerateTests(TestCase):
 
         self.assertTrue(result["cached"])
         factory.assert_not_called()
+
+    def test_stored_png_flattens_transparency_without_losing_lines_or_colours(self):
+        # Include antialiased edges and palette transparency, both common in PNGs.
+        for mode in ("RGBA", "P", "RGB"):
+            with self.subTest(mode=mode):
+                image = Image.new("RGBA", (4, 1))
+                image.putdata([(0, 0, 0, 0), (0, 0, 0, 255),
+                               (0, 0, 0, 128), (255, 0, 0, 255)])
+                image = image.convert(mode)
+                expected = Image.new("RGBA", image.size, "white")
+                expected = Image.alpha_composite(expected, image.convert("RGBA")).convert("RGB")
+                output = io.BytesIO()
+                image.save(output, format="PNG")
+                client = self._client(response=_ok_response(output.getvalue()))
+                with patch("services.generation.question_image.get_openai_client", return_value=client), \
+                     patch("services.generation.question_image.default_storage") as storage:
+                    storage.exists.return_value = False
+                    storage.save.side_effect = lambda path, _content: path
+                    generate_question_image(question_text=self.QUESTION)
+                    saved = storage.save.call_args.args[1].read()
+                with Image.open(io.BytesIO(saved)) as stored:
+                    self.assertEqual(stored.mode, "RGB")
+                    self.assertEqual(stored.size, image.size)
+                    self.assertEqual(stored.tobytes(), expected.tobytes())
+
+    def test_invalid_image_bytes_are_not_saved(self):
+        client = self._client(response=_ok_response(b"not an image"))
+        with patch("services.generation.question_image.get_openai_client", return_value=client), \
+             patch("services.generation.question_image.default_storage") as storage:
+            storage.exists.return_value = False
+            with self.assertRaisesMessage(QuestionImageError, "Try again"):
+                generate_question_image(question_text=self.QUESTION)
+            storage.save.assert_not_called()
 
     def test_the_style_is_part_of_the_cache_key(self):
         # Otherwise asking for the cartoon version of a question already drawn

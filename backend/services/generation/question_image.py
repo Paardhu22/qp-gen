@@ -31,6 +31,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import logging
 import threading
 from typing import Any, Dict, Optional, Tuple
@@ -38,6 +39,7 @@ from typing import Any, Dict, Optional, Tuple
 from django.conf import settings
 from django.core.files.base import ContentFile
 from django.core.files.storage import default_storage
+from PIL import Image
 
 from services.storage.media_urls import stable_media_url
 from services.llm.openai_client import get_openai_client
@@ -99,7 +101,7 @@ _EXAM_CONSTRAINTS = (
     "   - Clear black outlines.\n"
     "   - Flat colors only when necessary.\n"
     "   - No artistic effects, shadows, gradients, textures, or decorative backgrounds.\n"
-    "   - White or transparent background preferred.\n\n"
+    "   - Use a solid pure white background, never transparency.\n\n"
     "4. Generate only what is explicitly requested.\n"
     "   - Do not add extra objects.\n"
     "   - Do not infer missing educational content.\n"
@@ -125,7 +127,7 @@ _STYLE_DIRECTIONS: Dict[str, str] = {
     ),
     STYLE_REALISTIC: (
         "Render this as a clear, well-lit photographic image on a plain "
-        "uncluttered background. Natural colours and proportions, sharp focus "
+        "pure white background. Natural colours and proportions, sharp focus "
         "on the subject, no artistic filters, no motion blur, no dramatic "
         "lighting, nothing in the frame that is not part of the subject.\n"
     ),
@@ -229,7 +231,7 @@ def _storage_path(prompt: str) -> str:
     deleted; storage is cheap and an unreachable object is not a regression.
     """
     fingerprint = "\n".join(
-        [prompt.strip(), _image_model(), _image_size(), _image_quality()]
+        [prompt.strip(), _image_model(), _image_size(), _image_quality(), "white-background-v1"]
     )
     digest = hashlib.sha256(fingerprint.encode("utf-8")).hexdigest()[:32]
     return f"{_STORAGE_PREFIX}/{digest}.png"
@@ -262,6 +264,17 @@ def _decode_response(response: Any) -> Tuple[Optional[bytes], Optional[str]]:
 
 class QuestionImageError(RuntimeError):
     """Generation failed in a way worth telling the teacher about."""
+
+
+def _on_white_background(raw: bytes) -> bytes:
+    """Keep transparent and antialiased pixels readable outside a white page."""
+    with Image.open(io.BytesIO(raw)) as source:
+        rgba = source.convert("RGBA")
+        white = Image.new("RGB", rgba.size, "white")
+        white.paste(rgba, mask=rgba.getchannel("A"))
+        output = io.BytesIO()
+        white.save(output, format="PNG")
+        return output.getvalue()
 
 
 def generate_question_image(
@@ -330,6 +343,14 @@ def generate_question_image(
         raise QuestionImageError(
             "The image came back empty. Try again, or pick a different style."
         )
+
+    try:
+        raw = _on_white_background(raw)
+    except Exception as exc:
+        logger.error("Could not prepare the generated image: %s", exc, exc_info=True)
+        raise QuestionImageError(
+            "The image came back unreadable. Try again, or pick a different style."
+        ) from exc
 
     try:
         stored_path = default_storage.save(path, ContentFile(raw))
