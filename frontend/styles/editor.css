@@ -226,10 +226,144 @@
         .paper-header-logo {
           display: inline-block;
           max-width: 170px;
+          border-radius: 4px;
+          transition: opacity 140ms ease, outline-color 140ms ease, box-shadow 140ms ease;
+        }
+
+        .paper-header-logo.is-uploading {
+          opacity: 0.72;
         }
 
         .paper-header-logo-wrap[data-side="top"] .paper-header-logo {
           max-width: 320px;
+        }
+
+        .paper-header-logo-wrap.is-interactive {
+          cursor: pointer;
+          user-select: none;
+        }
+
+        .paper-header-logo-wrap.is-interactive:hover .paper-header-logo,
+        .paper-header-logo-wrap.is-interactive:focus-visible .paper-header-logo {
+          outline: 1.5px solid rgba(63, 93, 198, 0.5);
+          outline-offset: 3px;
+        }
+
+        .paper-header-logo-wrap.is-interactive.is-selected .paper-header-logo {
+          outline: 2px solid #3f5dc6;
+          outline-offset: 3px;
+        }
+
+        .paper-header-logo-wrap.is-interactive:focus-visible {
+          outline: none;
+        }
+
+        .paper-header-logo-badge,
+        .paper-header-logo-status {
+          position: absolute;
+          left: 50%;
+          bottom: -8px;
+          transform: translateX(-50%);
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 1px 6px;
+          border-radius: 9999px;
+          font-family: var(--font-manrope), sans-serif;
+          font-size: 10px;
+          font-weight: 600;
+          line-height: 1.4;
+          white-space: nowrap;
+          pointer-events: none;
+        }
+
+        .paper-header-logo-badge {
+          background: #ffffff;
+          color: #3f5dc6;
+          border: 1px solid #c5d1f7;
+          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.1);
+          opacity: 0;
+          transition: opacity 140ms ease;
+        }
+
+        .paper-header-logo-wrap.is-interactive:hover .paper-header-logo-badge,
+        .paper-header-logo-wrap.is-interactive:focus-visible .paper-header-logo-badge,
+        .paper-header-logo-wrap.is-interactive.is-selected .paper-header-logo-badge {
+          opacity: 1;
+        }
+
+        .paper-header-logo-status {
+          background: #3f5dc6;
+          color: #ffffff;
+          box-shadow: 0 2px 6px rgba(63, 93, 198, 0.28);
+        }
+
+        /* Subtle inline "+ Logo" slot in edit mode only — positioned so it never shifts centered text. */
+        .paper-header-logo-slot {
+          position: absolute;
+          left: 0;
+          top: 2px;
+          display: inline-flex;
+          align-items: center;
+          gap: 4px;
+          padding: 4px 8px;
+          border-radius: 8px;
+          border: 1px dashed #cbd5e1;
+          background: rgba(255, 255, 255, 0.85);
+          color: #64748b;
+          font-family: var(--font-manrope), sans-serif;
+          font-size: 11px;
+          font-weight: 500;
+          line-height: 1;
+          cursor: pointer;
+          opacity: 0.48;
+          transition: opacity 140ms ease, border-color 140ms ease, color 140ms ease, background-color 140ms ease;
+        }
+
+        .paper-header-block:hover .paper-header-logo-slot,
+        .paper-header-block:focus-within .paper-header-logo-slot,
+        .paper-header-logo-slot:hover,
+        .paper-header-logo-slot:focus-visible,
+        .paper-header-logo-slot.is-open {
+          opacity: 1;
+        }
+
+        .paper-header-logo-slot:hover,
+        .paper-header-logo-slot:focus-visible,
+        .paper-header-logo-slot.is-open {
+          border-color: #3f5dc6;
+          color: #3f5dc6;
+          background: #f0f3ff;
+        }
+
+        .paper-header-logo-slot:focus-visible {
+          outline: 2px solid #3f5dc6;
+          outline-offset: 2px;
+        }
+
+        @media (pointer: coarse) {
+          .paper-header-logo-slot {
+            opacity: 0.85;
+            min-height: 32px;
+          }
+        }
+
+        .paper-header-drop-overlay {
+          position: absolute;
+          inset: -6px;
+          z-index: 10;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 8px;
+          border-radius: 10px;
+          border: 2px dashed #3f5dc6;
+          background: rgba(240, 243, 255, 0.9);
+          color: #2f49a8;
+          font-family: var(--font-manrope), sans-serif;
+          font-size: 13px;
+          font-weight: 600;
+          pointer-events: none;
         }
 
         .paper-header-content {
@@ -1555,6 +1689,7 @@
           .block-drag-handle,
           .paper-header-delete,
           .paper-header-actions,
+          .paper-header-edit-only,
           .paper-header-date-input,
           .instruction-delete,
           .drawing-delete,

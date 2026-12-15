@@ -5,11 +5,18 @@ import {
   NodeViewContent,
 } from "@tiptap/react";
 import React from "react";
-import { Image as ImageIcon, SlidersHorizontal, Trash } from "lucide-react";
+import { toast } from "sonner";
+import { Image as ImageIcon, ImagePlus, SlidersHorizontal, Trash, Upload } from "lucide-react";
 import { HeaderDetailsEditor } from "@/features/editor/header/header-details-editor";
-import { editableHeaderDetails, isGenericPaperTitle, legacyHeaderTableIndex, readHeaderDetails, schoolNameOf, visibleHeaderDetails } from "@/features/editor/header/header-details";
+import { editableHeaderDetails, isEmptyHeaderTable, isGenericPaperTitle, legacyHeaderTableIndex, readHeaderDetails, schoolNameOf, visibleHeaderDetails } from "@/features/editor/header/header-details";
 
 import { HeaderLogoPicker } from "@/features/editor/header/header-logo-picker";
+import { appendBrandLogoToCache } from "@/features/editor/header/brand-header";
+import {
+  preloadImage,
+  prepareLogoFile,
+  validateLogoFile,
+} from "@/features/editor/header/prepare-logo-file";
 import { resolveFigureSrc } from "@/features/editor/extensions/float-image";
 import {
   DEFAULT_LOGO_HEIGHT,
@@ -18,11 +25,15 @@ import {
   resolveLogoSide,
   type LogoAlign,
 } from "@/features/editor/header/masthead";
+import { uploadBrandLogo } from "@/lib/api/brand";
+import { Spinner } from "@/components/ui/spinner";
 
 function logoHeightOf(value: unknown): number {
   const height = Number(value);
   return Number.isFinite(height) && height > 0 ? height : DEFAULT_LOGO_HEIGHT;
 }
+
+type PickerAnchorKind = "logo" | "action";
 
 const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getPos }: any) => {
   const showDate = Boolean(node.attrs.showDate);
@@ -31,44 +42,258 @@ const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getP
   const logoHeight = logoHeightOf(node.attrs.logoHeight);
   const logoAlign: LogoAlign = node.attrs.logoAlign || "auto";
   const [pickerOpen, setPickerOpen] = React.useState(false);
+  const [anchorKind, setAnchorKind] = React.useState<PickerAnchorKind>("logo");
   const [detailsOpen, setDetailsOpen] = React.useState(false);
+  const [brandKitVersion, setBrandKitVersion] = React.useState(0);
+
+  // Callback-ref elements so Base UI's PopoverPositioner always gets a live DOM anchor.
+  const [logoWrapEl, setLogoWrapEl] = React.useState<HTMLDivElement | null>(null);
+  const [emptySlotEl, setEmptySlotEl] = React.useState<HTMLButtonElement | null>(null);
+  const [actionBtnEl, setActionBtnEl] = React.useState<HTMLButtonElement | null>(null);
+
+  // Optimistic local blob preview while an uploaded crest saves in the background.
+  // Kept strictly in React state so TipTap autosave & undo never persist a blob: URL.
+  const [optimisticPreviewUrl, setOptimisticPreviewUrl] = React.useState<string | null>(null);
+  const [isUploading, setIsUploading] = React.useState(false);
+  const uploadSeqRef = React.useRef(0);
+  const activeBlobRef = React.useRef<string | null>(null);
+
+  // Direct drag-and-drop over the header block.
+  const [isDragOver, setIsDragOver] = React.useState(false);
+  const dragDepthRef = React.useRef(0);
+
   const headerJSON = node.toJSON();
   const legacyIndex = legacyHeaderTableIndex(headerJSON);
   const hasGenericTitle = headerJSON.content?.some(isGenericPaperTitle);
+  const hasEmptyTable = headerJSON.content?.some(isEmptyHeaderTable);
   const details = visibleHeaderDetails(headerJSON);
 
-  // Upgrade the old grid and generic subtitle once per header. Preserve other
-  // content and attributes, and keep this compatibility step out of Undo.
+  // Clean up any active object URL if the header unmounts mid-upload.
   React.useEffect(() => {
-    if ((legacyIndex < 0 && !hasGenericTitle) || editor.isDestroyed) return;
+    return () => {
+      if (activeBlobRef.current) {
+        URL.revokeObjectURL(activeBlobRef.current);
+        activeBlobRef.current = null;
+      }
+    };
+  }, []);
+
+  // Upgrade the old grid, generic subtitle, and stray empty tables once per header.
+  // Preserve other content and attributes, and keep this compatibility step out of Undo.
+  React.useEffect(() => {
+    if ((legacyIndex < 0 && !hasGenericTitle && !hasEmptyTable) || editor.isDestroyed) return;
     const position = getPos();
     if (typeof position !== "number") return;
     const current = editor.state.doc.nodeAt(position);
     if (current?.type.name !== "paperHeaderBlock") return;
+
+    // Never yank an empty table while the teacher's cursor is actively inside it.
+    let cursorInTable = false;
+    try {
+      const { $from } = editor.state.selection;
+      for (let d = $from.depth; d > 0; d -= 1) {
+        if ($from.node(d).type.name === "table") {
+          cursorInTable = true;
+          break;
+        }
+      }
+    } catch {
+      cursorInTable = false;
+    }
+
     const json = current.toJSON();
     const index = legacyHeaderTableIndex(json);
-    if (index < 0 && !json.content?.some(isGenericPaperTitle)) return;
+    const shouldStripEmptyTable = !cursorInTable && json.content?.some(isEmptyHeaderTable);
+    if (index < 0 && !json.content?.some(isGenericPaperTitle) && !shouldStripEmptyTable) return;
+    const nextContent = json.content.filter(
+      (child: any, i: number) =>
+        i !== index &&
+        !isGenericPaperTitle(child) &&
+        !(shouldStripEmptyTable && isEmptyHeaderTable(child)),
+    );
+    // PaperHeaderBlock requires `block+`; keep an empty heading if stripping removed everything.
+    if (nextContent.length === 0) {
+      nextContent.push({ type: "heading", attrs: { level: 1 } });
+    }
     const replacement = editor.schema.nodeFromJSON({
       ...json,
       attrs: { ...json.attrs, details: readHeaderDetails(json) },
-      content: json.content.filter((child: any, i: number) => i !== index && !isGenericPaperTitle(child)),
+      content: nextContent,
     });
     editor.view.dispatch(editor.state.tr.replaceWith(position, position + current.nodeSize, replacement).setMeta("addToHistory", false));
-  }, [editor, getPos, legacyIndex, hasGenericTitle]);
+  }, [editor, getPos, legacyIndex, hasGenericTitle, hasEmptyTable]);
+
+  const displayLogoUrl = optimisticPreviewUrl || logoUrl;
+
   // The logo's shape, read once it loads. Until then it shows at its height
   // cap, and "auto" assumes a crest. Keyed by URL, so a new logo is measured
   // afresh without an effect racing a cached image's load event.
   const [measured, setMeasured] = React.useState<{ url: string; ratio: number } | null>(null);
-  const ratio = measured?.url === logoUrl ? measured.ratio : null;
+  const ratio = measured?.url === displayLogoUrl ? measured.ratio : null;
   const side = resolveLogoSide(logoAlign, ratio);
   const box = ratio ? fitLogo(ratio, logoHeight, side) : null;
+
+  const clearOptimisticPreview = React.useCallback(() => {
+    if (activeBlobRef.current) {
+      URL.revokeObjectURL(activeBlobRef.current);
+      activeBlobRef.current = null;
+    }
+    setOptimisticPreviewUrl(null);
+  }, []);
+
+  const handleUploadFile = React.useCallback(
+    async (file: File) => {
+      const errorMessage = validateLogoFile(file);
+      if (errorMessage) {
+        toast.error(errorMessage);
+        return;
+      }
+
+      const seq = ++uploadSeqRef.current;
+      clearOptimisticPreview();
+
+      const previewUrl = URL.createObjectURL(file);
+      activeBlobRef.current = previewUrl;
+      setOptimisticPreviewUrl(previewUrl);
+      setIsUploading(true);
+
+      let measuredRatio: number | null = null;
+      try {
+        const prepared = await prepareLogoFile(file);
+        if (prepared.width && prepared.height) {
+          measuredRatio = prepared.width / prepared.height;
+          if (uploadSeqRef.current === seq) {
+            setMeasured({ url: previewUrl, ratio: measuredRatio });
+          }
+        }
+
+        const asset = await uploadBrandLogo(prepared.file);
+        appendBrandLogoToCache(asset);
+        setBrandKitVersion((v) => v + 1);
+
+        if (uploadSeqRef.current !== seq) {
+          return;
+        }
+
+        // Preload the permanent URL before clearing the blob preview so the
+        // swap is invisible with zero flicker or layout reflow.
+        const resolvedPermanent = resolveFigureSrc(asset.url);
+        await preloadImage(resolvedPermanent);
+
+        if (uploadSeqRef.current !== seq) {
+          return;
+        }
+
+        const finalRatio =
+          asset.width && asset.height
+            ? asset.width / asset.height
+            : measuredRatio;
+        if (finalRatio) {
+          setMeasured({ url: asset.url, ratio: finalRatio });
+        }
+
+        updateAttributes({ logoUrl: asset.url });
+        clearOptimisticPreview();
+        toast.success("Logo saved to your brand kit.");
+      } catch (error: any) {
+        if (uploadSeqRef.current === seq) {
+          clearOptimisticPreview();
+        }
+        toast.error(error?.message || "Could not upload that image.");
+      } finally {
+        if (uploadSeqRef.current === seq) {
+          setIsUploading(false);
+        }
+      }
+    },
+    [clearOptimisticPreview, updateAttributes],
+  );
+
+  const handleLogoPatch = React.useCallback(
+    (patch: { logoUrl?: string; logoHeight?: number; logoAlign?: LogoAlign }) => {
+      if (patch.logoUrl !== undefined) {
+        // Explicit logo switch or removal supersedes any in-flight upload on this paper.
+        uploadSeqRef.current += 1;
+        clearOptimisticPreview();
+        setIsUploading(false);
+      }
+      updateAttributes(patch);
+    },
+    [clearOptimisticPreview, updateAttributes],
+  );
+
+  const openPickerFrom = (kind: PickerAnchorKind) => {
+    setAnchorKind(kind);
+    setPickerOpen((prev) => (prev && anchorKind === kind ? false : true));
+  };
 
   const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     updateAttributes({ dateValue: e.target.value });
   };
 
-  const logo = logoUrl ? (
-    <div className="paper-header-logo-wrap" contentEditable={false} data-side={side}>
+  const handleHeaderDragEnter = (e: React.DragEvent) => {
+    if (!editor?.isEditable || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current += 1;
+    setIsDragOver(true);
+  };
+
+  const handleHeaderDragOver = (e: React.DragEvent) => {
+    if (!editor?.isEditable || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleHeaderDragLeave = (e: React.DragEvent) => {
+    if (!editor?.isEditable || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDragOver(false);
+  };
+
+  const handleHeaderDrop = (e: React.DragEvent) => {
+    if (!editor?.isEditable || !e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepthRef.current = 0;
+    setIsDragOver(false);
+    const file = e.dataTransfer?.files?.[0];
+    if (file) {
+      setAnchorKind("logo");
+      void handleUploadFile(file);
+    }
+  };
+
+  const pickerAnchor =
+    anchorKind === "action"
+      ? actionBtnEl ?? logoWrapEl ?? emptySlotEl
+      : logoWrapEl ?? emptySlotEl ?? actionBtnEl;
+
+  const logo = displayLogoUrl ? (
+    <div
+      ref={setLogoWrapEl}
+      className={`paper-header-logo-wrap ${editor?.isEditable ? "is-interactive" : ""} ${pickerOpen && anchorKind === "logo" ? "is-selected" : ""}`}
+      contentEditable={false}
+      data-side={side}
+      role={editor?.isEditable ? "button" : undefined}
+      tabIndex={editor?.isEditable ? 0 : undefined}
+      title={editor?.isEditable ? "Click to change, resize, or move logo" : undefined}
+      aria-label={editor?.isEditable ? "Edit institute logo" : undefined}
+      onClick={editor?.isEditable ? () => openPickerFrom("logo") : undefined}
+      onKeyDown={
+        editor?.isEditable
+          ? (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                openPickerFrom("logo");
+              }
+            }
+          : undefined
+      }
+    >
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         // The stored URL is relative (`/media/...`), which only resolves when
@@ -78,19 +303,29 @@ const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getP
         // against a media host that returns no CORS headers makes the image
         // fail to load outright, and the PDF path does not need it because it
         // inlines every <img> as a data URL before rasterising.
-        src={resolveFigureSrc(logoUrl)}
+        src={resolveFigureSrc(displayLogoUrl)}
         alt=""
-        className="paper-header-logo"
+        className={`paper-header-logo ${optimisticPreviewUrl ? "is-uploading" : ""}`}
         onLoad={(e) => {
           const { naturalWidth, naturalHeight } = e.currentTarget;
           if (naturalWidth > 0 && naturalHeight > 0) {
-            setMeasured({ url: logoUrl, ratio: naturalWidth / naturalHeight });
+            setMeasured({ url: displayLogoUrl, ratio: naturalWidth / naturalHeight });
           }
         }}
         // Explicit width AND height once the shape is known: html2canvas
         // cannot do `object-fit`, and the DOCX export reads this box back.
         style={box ? { width: box.width, height: box.height } : { maxHeight: logoHeight }}
       />
+      {editor?.isEditable && optimisticPreviewUrl ? (
+        <span className="paper-header-logo-status paper-header-edit-only print:hidden">
+          <Spinner className="h-2.5 w-2.5" />
+          Saving
+        </span>
+      ) : editor?.isEditable ? (
+        <span className="paper-header-logo-badge paper-header-edit-only print:hidden">
+          Logo
+        </span>
+      ) : null}
     </div>
   ) : null;
 
@@ -108,10 +343,30 @@ const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getP
     ) : null;
 
   return (
-    <NodeViewWrapper className="paper-header-block group" data-show-school-name={node.attrs.showSchoolName !== false}>
+    <NodeViewWrapper
+      className={`paper-header-block group ${isDragOver ? "is-drop-target" : ""}`}
+      data-show-school-name={node.attrs.showSchoolName !== false}
+      onDragEnter={handleHeaderDragEnter}
+      onDragOver={handleHeaderDragOver}
+      onDragLeave={handleHeaderDragLeave}
+      onDrop={handleHeaderDrop}
+    >
       <div className="paper-header-shell">
         {logo}
         {mirror}
+        {!displayLogoUrl && editor?.isEditable ? (
+          <button
+            ref={setEmptySlotEl}
+            type="button"
+            contentEditable={false}
+            onClick={() => openPickerFrom("logo")}
+            className={`paper-header-logo-slot paper-header-edit-only print:hidden ${pickerOpen && anchorKind === "logo" ? "is-open" : ""}`}
+            title="Add or drop your institute's logo"
+          >
+            <ImagePlus className="h-3.5 w-3.5" />
+            <span>Logo</span>
+          </button>
+        ) : null}
         <NodeViewContent className="paper-header-content" />
         {/* G — date renders ONCE as a formatted span ("Jun 08, 2026").
             The native `<input type="date">` is overlaid invisibly on top of
@@ -150,13 +405,27 @@ const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getP
           </div>
         )}
 
+        {isDragOver && editor?.isEditable ? (
+          <div
+            className="paper-header-drop-overlay paper-header-edit-only print:hidden"
+            contentEditable={false}
+            aria-hidden="true"
+          >
+            <Upload className="h-4 w-4" />
+            <span>Drop institute logo here</span>
+          </div>
+        ) : null}
+
         {editor?.isEditable && (
           <div className="paper-header-actions print:hidden" contentEditable={false}>
             <button
+              ref={setActionBtnEl}
               type="button"
-              onClick={() => setPickerOpen(true)}
-              className={`paper-header-action ${logoUrl ? "is-active" : ""}`}
-              title={logoUrl ? "Change logo" : "Add your institute's logo"}
+              onClick={() => openPickerFrom("action")}
+              className={`paper-header-action ${displayLogoUrl || pickerOpen ? "is-active" : ""}`}
+              title={displayLogoUrl ? "Change logo" : "Add your institute's logo"}
+              aria-label={displayLogoUrl ? "Change logo" : "Add your institute's logo"}
+              aria-expanded={pickerOpen}
             >
               <ImageIcon className="w-3 h-3" />
             </button>
@@ -183,16 +452,19 @@ const PaperHeaderComponent = ({ node, updateAttributes, deleteNode, editor, getP
         )}
       </div>
 
-      {pickerOpen ? (
+      {editor?.isEditable ? (
         <HeaderLogoPicker
+          open={pickerOpen}
+          onOpenChange={setPickerOpen}
+          anchor={pickerAnchor}
           currentUrl={logoUrl}
+          optimisticPreviewUrl={optimisticPreviewUrl}
+          isUploading={isUploading}
           height={logoHeight}
           align={logoAlign}
-          onClose={() => setPickerOpen(false)}
-          onApply={(next) => {
-            updateAttributes(next);
-            setPickerOpen(false);
-          }}
+          brandKitVersion={brandKitVersion}
+          onChange={handleLogoPatch}
+          onUploadFile={(file) => void handleUploadFile(file)}
         />
       ) : null}
       {detailsOpen && (

@@ -20,7 +20,7 @@
  * here falls back to the hardcoded default rather than throwing.
  */
 
-import { fetchBrandKit, type BrandKit } from "@/lib/api/brand";
+import { fetchBrandKit, type BrandAsset, type BrandKit } from "@/lib/api/brand";
 import { defaultHeaderJSON } from "@/features/editor/templates";
 import { isGenericPaperTitle } from "@/features/editor/header/header-details";
 
@@ -32,21 +32,55 @@ let inFlight: Promise<BrandKit | null> | null = null;
  * share one request, and a failure is swallowed so the caller never has to
  * handle branding being unavailable.
  */
-export async function primeBrandHeader(): Promise<BrandKit | null> {
-  if (cached) return cached;
-  if (inFlight) return inFlight;
+export async function primeBrandHeader(options?: { force?: boolean }): Promise<BrandKit | null> {
+  const force = Boolean(options?.force);
+  if (cached && !force) return cached;
+  if (inFlight && !force) return inFlight;
 
-  inFlight = fetchBrandKit()
+  const request = fetchBrandKit()
     .then((kit) => {
       cached = kit;
       return kit;
     })
-    .catch(() => null)
+    .catch(() => cached)
     .finally(() => {
-      inFlight = null;
+      if (inFlight === request) inFlight = null;
     });
 
-  return inFlight;
+  inFlight = request;
+  return request;
+}
+
+/** Replace the cached kit after an explicit read or edit (e.g. in Settings). */
+export function setBrandHeaderCache(kit: BrandKit | null): void {
+  cached = kit;
+}
+
+/** Keep the in-memory kit aligned after a logo upload so pickers stay instant. */
+export function appendBrandLogoToCache(asset: BrandAsset): void {
+  if (!cached) {
+    cached = {
+      instituteName: "",
+      instituteAddress: "",
+      accentColor: "",
+      fontFamily: "",
+      headerLayout: {},
+      logos: [asset],
+    };
+    return;
+  }
+  const exists = cached.logos.some((logo) => logo.id === asset.id);
+  if (exists) return;
+  cached = { ...cached, logos: [...cached.logos, asset] };
+}
+
+/** Keep the in-memory kit aligned after a logo is deleted in Settings. */
+export function removeBrandLogoFromCache(assetId: string): void {
+  if (!cached) return;
+  cached = {
+    ...cached,
+    logos: cached.logos.filter((logo) => logo.id !== assetId),
+  };
 }
 
 /** Drop the cache — call on sign-out, so the next account gets its own brand. */

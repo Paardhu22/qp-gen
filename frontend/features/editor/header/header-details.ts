@@ -26,6 +26,11 @@ export function isGenericPaperTitle(node: HeaderNode): boolean {
     /^(?:(?:CBSE|ICSE)\s*[-–—:]?\s*)?Question Paper$/i.test(text(node).trim());
 }
 
+/** A header table whose every cell is blank renders as empty bordered boxes. */
+export function isEmptyHeaderTable(node: HeaderNode): boolean {
+  return node.type === "table" && !text(node).trim();
+}
+
 /** Only the old label/value grid is metadata; other header tables remain content. */
 export function legacyHeaderTableIndex(node: HeaderNode): number {
   return (node.content ?? []).findIndex(child => {

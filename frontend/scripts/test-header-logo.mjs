@@ -281,6 +281,79 @@ function validateHole(spec, at = "$") {
   check("one paper cannot change another header's defaults", headerJSONFromBrand().attrs.details.every(f => f.value === ""));
 }
 
+// Client-side logo preparation & brand-kit cache sync helpers.
+{
+  const {
+    computeScaledDimensions,
+    validateLogoFile,
+    MAX_LOGO_EDGE_PX,
+    MAX_UPLOAD_BYTES,
+  } = await jiti.import(
+    path.resolve(here, "../features/editor/header/prepare-logo-file.ts"),
+  );
+
+  const small = computeScaledDimensions(320, 240);
+  check("small logos keep their native dimensions", small.width === 320 && small.height === 240 && small.scaled === false);
+
+  const wide = computeScaledDimensions(3200, 800, 800);
+  check("wide logos scale down proportionally to max edge", wide.width === 800 && wide.height === 200 && wide.scaled === true);
+
+  const tall = computeScaledDimensions(1000, 2000, MAX_LOGO_EDGE_PX);
+  check("tall logos cap height at MAX_LOGO_EDGE_PX", tall.height === MAX_LOGO_EDGE_PX && tall.width === Math.round(MAX_LOGO_EDGE_PX / 2) && tall.scaled === true);
+
+  check("valid PNG passes client validation", validateLogoFile({ type: "image/png", size: 120_000, name: "crest.png" }) === null);
+  check("SVG is rejected client-side before upload", validateLogoFile({ type: "image/svg+xml", size: 2048, name: "crest.svg" }) !== null);
+  check("empty file is rejected client-side", validateLogoFile({ type: "image/png", size: 0, name: "empty.png" }) !== null);
+  check("oversized GIF is rejected client-side", validateLogoFile({ type: "image/gif", size: MAX_UPLOAD_BYTES + 1, name: "big.gif" }) !== null);
+
+  const {
+    appendBrandLogoToCache,
+    removeBrandLogoFromCache,
+    cachedBrandKit,
+    clearBrandHeaderCache,
+  } = await jiti.import(
+    path.resolve(here, "../features/editor/header/brand-header.ts"),
+  );
+  clearBrandHeaderCache();
+  const sample = { id: "a1", name: "Crest", kind: "logo", url: "/media/crest.png", width: 200, height: 200 };
+  appendBrandLogoToCache(sample);
+  appendBrandLogoToCache(sample);
+  check("appendBrandLogoToCache seeds cache and deduplicates by id", cachedBrandKit()?.logos.length === 1);
+  removeBrandLogoFromCache("a1");
+  check("removeBrandLogoFromCache removes deleted logo from cache", cachedBrandKit()?.logos.length === 0);
+  clearBrandHeaderCache();
+
+  const { isEmptyHeaderTable } = await jiti.import(
+    path.resolve(here, "../features/editor/header/header-details.ts"),
+  );
+  const blankTable = {
+    type: "table",
+    content: [
+      {
+        type: "tableRow",
+        content: [
+          { type: "tableCell", content: [{ type: "paragraph" }] },
+          { type: "tableCell", content: [{ type: "paragraph" }] },
+        ],
+      },
+    ],
+  };
+  const filledTable = {
+    type: "table",
+    content: [
+      {
+        type: "tableRow",
+        content: [
+          { type: "tableCell", content: [{ type: "paragraph", content: [{ type: "text", text: "Name:" }] }] },
+          { type: "tableCell", content: [{ type: "paragraph" }] },
+        ],
+      },
+    ],
+  };
+  check("isEmptyHeaderTable detects stray blank 1x2 header tables", isEmptyHeaderTable(blankTable) === true);
+  check("isEmptyHeaderTable preserves header tables that contain text", isEmptyHeaderTable(filledTable) === false);
+}
+
 console.log(
   failures === 0
     ? "\nAll header-logo cases passed"

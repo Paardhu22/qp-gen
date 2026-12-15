@@ -17,10 +17,9 @@
 
 import * as React from "react";
 import { toast } from "sonner";
-import { ImageUp, Trash2 } from "lucide-react";
+import { ImageUp, Trash2, Upload } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -39,26 +38,56 @@ import {
   type BrandKit,
 } from "@/lib/api/brand";
 import { resolveFigureSrc } from "@/features/editor/extensions/float-image";
+import {
+  appendBrandLogoToCache,
+  cachedBrandKit,
+  removeBrandLogoFromCache,
+  setBrandHeaderCache,
+} from "@/features/editor/header/brand-header";
+import {
+  prepareLogoFile,
+  validateLogoFile,
+} from "@/features/editor/header/prepare-logo-file";
+import { cn } from "@/lib/utils";
+
+interface PendingUpload {
+  id: string;
+  previewUrl: string;
+  name: string;
+}
 
 export function BrandKitCard() {
-  const [kit, setKit] = React.useState<BrandKit | null>(null);
-  const [isLoading, setIsLoading] = React.useState(true);
-  const [isUploading, setIsUploading] = React.useState(false);
-  const [name, setName] = React.useState("");
-  const [address, setAddress] = React.useState("");
+  const initialKit = React.useMemo(() => cachedBrandKit(), []);
+  const [kit, setKit] = React.useState<BrandKit | null>(initialKit);
+  const [isLoading, setIsLoading] = React.useState(initialKit === null);
+  const [pendingUploads, setPendingUploads] = React.useState<PendingUpload[]>([]);
+  const [isDragging, setIsDragging] = React.useState(false);
+  const [name, setName] = React.useState(initialKit?.instituteName ?? "");
+  const [address, setAddress] = React.useState(initialKit?.instituteAddress ?? "");
+  const dragDepthRef = React.useRef(0);
+  const pendingUrlsRef = React.useRef<Set<string>>(new Set());
   const fileRef = React.useRef<HTMLInputElement | null>(null);
+
+  React.useEffect(() => {
+    const urls = pendingUrlsRef.current;
+    return () => {
+      urls.forEach((url) => URL.revokeObjectURL(url));
+      urls.clear();
+    };
+  }, []);
 
   React.useEffect(() => {
     let cancelled = false;
     fetchBrandKit()
       .then((loaded) => {
         if (cancelled) return;
+        setBrandHeaderCache(loaded);
         setKit(loaded);
         setName(loaded.instituteName);
         setAddress(loaded.instituteAddress);
       })
       .catch((error: any) => {
-        if (!cancelled) {
+        if (!cancelled && !cachedBrandKit()) {
           toast.error(error?.message || "Could not load your brand kit.");
         }
       })
@@ -78,16 +107,33 @@ export function BrandKitCard() {
     if (!kit) return;
     if (kit[field] === value) return;
     try {
-      setKit(await updateBrandKit({ [field]: value }));
+      const updated = await updateBrandKit({ [field]: value });
+      setBrandHeaderCache(updated);
+      setKit(updated);
     } catch (error: any) {
       toast.error(error?.message || "Could not save that.");
     }
   };
 
   const handleUpload = async (file: File) => {
-    setIsUploading(true);
+    const errorMessage = validateLogoFile(file);
+    if (errorMessage) {
+      toast.error(errorMessage);
+      return;
+    }
+
+    const tempId = `pending-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const previewUrl = URL.createObjectURL(file);
+    pendingUrlsRef.current.add(previewUrl);
+    setPendingUploads((prev) => [
+      ...prev,
+      { id: tempId, previewUrl, name: file.name },
+    ]);
+
     try {
-      const asset = await uploadBrandLogo(file);
+      const prepared = await prepareLogoFile(file);
+      const asset = await uploadBrandLogo(prepared.file);
+      appendBrandLogoToCache(asset);
       setKit((prev) =>
         prev ? { ...prev, logos: [...prev.logos, asset] } : prev,
       );
@@ -95,7 +141,9 @@ export function BrandKitCard() {
     } catch (error: any) {
       toast.error(error?.message || "Could not upload that image.");
     } finally {
-      setIsUploading(false);
+      setPendingUploads((prev) => prev.filter((item) => item.id !== tempId));
+      URL.revokeObjectURL(previewUrl);
+      pendingUrlsRef.current.delete(previewUrl);
       if (fileRef.current) fileRef.current.value = "";
     }
   };
@@ -103,6 +151,7 @@ export function BrandKitCard() {
   const handleDelete = async (asset: BrandAsset) => {
     try {
       await deleteBrandLogo(asset.id);
+      removeBrandLogoFromCache(asset.id);
       setKit((prev) =>
         prev
           ? { ...prev, logos: prev.logos.filter((l) => l.id !== asset.id) }
@@ -113,6 +162,40 @@ export function BrandKitCard() {
       toast.error(error?.message || "Could not remove that logo.");
     }
   };
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragging(true);
+  };
+
+  const handleDragOver = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDragging(false);
+  };
+
+  const handleDrop = (e: React.DragEvent) => {
+    if (!e.dataTransfer?.types?.includes("Files")) return;
+    e.preventDefault();
+    dragDepthRef.current = 0;
+    setIsDragging(false);
+    const files = Array.from(e.dataTransfer.files || []);
+    files.forEach((file) => {
+      void handleUpload(file);
+    });
+  };
+
+  const isUploading = pendingUploads.length > 0;
+  const hasAnyLogos = (kit?.logos.length ?? 0) > 0 || pendingUploads.length > 0;
 
   return (
     <Card variant="section">
@@ -156,11 +239,11 @@ export function BrandKitCard() {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
               <Label>Logos</Label>
-              {kit && kit.logos.length > 0 ? (
+              {hasAnyLogos ? (
                 <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
-                  {kit.logos.map((logo) => (
+                  {kit?.logos.map((logo) => (
                     <div
                       key={logo.id}
                       className="group relative flex h-20 items-center justify-center rounded-lg border border-border bg-muted/30 p-2"
@@ -181,13 +264,26 @@ export function BrandKitCard() {
                       </button>
                     </div>
                   ))}
+                  {pendingUploads.map((item) => (
+                    <div
+                      key={item.id}
+                      className="relative flex h-20 items-center justify-center rounded-lg border border-primary/50 bg-primary/5 p-2"
+                      aria-label={`Uploading ${item.name}`}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={item.previewUrl}
+                        alt=""
+                        className="max-h-full max-w-full object-contain opacity-65"
+                      />
+                      <span className="absolute bottom-1 inline-flex items-center gap-1 rounded-full bg-background/90 px-1.5 py-0.5 text-[10px] font-medium text-primary shadow-xs">
+                        <Spinner className="h-2.5 w-2.5" />
+                        Saving
+                      </span>
+                    </div>
+                  ))}
                 </div>
-              ) : (
-                <p className="rounded-lg border border-dashed border-border px-3 py-5 text-center text-xs leading-relaxed text-muted-foreground">
-                  No logos yet. A school crest and a board emblem can both live
-                  here — papers often carry two.
-                </p>
-              )}
+              ) : null}
 
               <input
                 ref={fileRef}
@@ -199,26 +295,40 @@ export function BrandKitCard() {
                   if (file) void handleUpload(file);
                 }}
               />
-              <Button
+              <button
                 type="button"
-                variant="outline"
-                size="sm"
-                className="gap-1.5"
-                disabled={isUploading}
                 onClick={() => fileRef.current?.click()}
-              >
-                {isUploading ? (
-                  <Spinner />
-                ) : (
-                  <ImageUp className="h-3.5 w-3.5" />
+                onDragEnter={handleDragEnter}
+                onDragOver={handleDragOver}
+                onDragLeave={handleDragLeave}
+                onDrop={handleDrop}
+                className={cn(
+                  "flex w-full flex-col items-center justify-center gap-1 rounded-xl border border-dashed px-4 py-4 text-center transition-colors",
+                  isDragging
+                    ? "border-primary bg-primary/8 text-primary"
+                    : "border-border bg-muted/20 text-muted-foreground hover:border-primary/50 hover:bg-muted/35 hover:text-foreground",
                 )}
-                {isUploading ? "Uploading…" : "Upload a logo"}
-              </Button>
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                PNG, JPEG, WebP or GIF, up to 4 MB. SVG is not accepted — it is
-                a scriptable document, and these get embedded into exported
-                files.
-              </p>
+              >
+                <span className="inline-flex items-center gap-1.5 text-xs font-medium text-foreground">
+                  {isUploading ? (
+                    <Spinner className="h-3.5 w-3.5 text-primary" />
+                  ) : isDragging ? (
+                    <Upload className="h-3.5 w-3.5 text-primary" />
+                  ) : (
+                    <ImageUp className="h-3.5 w-3.5 text-muted-foreground" />
+                  )}
+                  {isDragging
+                    ? "Drop logo to upload"
+                    : isUploading
+                      ? "Saving logo…"
+                      : "Click or drop a logo here"}
+                </span>
+                <span className="text-xs leading-relaxed text-muted-foreground">
+                  {hasAnyLogos
+                    ? "PNG, JPEG, WebP or GIF — oversized images are resized automatically."
+                    : "A school crest and a board emblem can both live here. PNG, JPEG, WebP or GIF."}
+                </span>
+              </button>
             </div>
           </>
         )}

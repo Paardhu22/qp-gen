@@ -150,6 +150,7 @@ const HIDE_IN_PDF = [
   ".question-group-controls",
   ".paper-header-delete",
   ".paper-header-actions",
+  ".paper-header-edit-only",
   ".drawing-delete",
   ".float-image-hide-in-pdf", // alignment toolbar + resize handle
 ];
